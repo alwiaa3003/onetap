@@ -1,0 +1,308 @@
+/* =====================================================================
+   style.css  -  HOW ONETAP LOOKS
+   Change the colours in :root and the whole app follows.
+   (The water rings are the one exception: they are drawn in app.js.)
+   ===================================================================== */
+
+:root {
+  --cream: #fff3e3;          /* background */
+  --ink: #17383a;            /* text and icons: deep teal */
+  --ink-soft: rgba(23, 56, 58, 0.75);   /* less important text */
+  --pink: #ff7fa6;           /* buttons, chosen chips, progress */
+  --pink-text: #c42e66;      /* italic words and links */
+  --pink-border: #e8487f;    /* border of whatever you picked */
+  --title-face: #e8487f;
+  --title-side: #a82a59;
+  --teal: #1fa89b;           /* dots and icons */
+  --teal-text: #0e8c82;
+  --blob-teal: #2ec4b6;
+  --blob-pink: #ff8fb1;
+  --headline: "Fraunces", Georgia, serif;
+  --body: "Inter", system-ui, sans-serif;
+  --gap: 12px;               /* space between cards */
+}
+
+* { box-sizing: border-box; }
+
+/* Anything marked "hidden" in the HTML must really disappear */
+[hidden] { display: none !important; }
+
+.library { position: absolute; }
+
+
+/* ---------- PAGE LAYOUT ---------- */
+
+html { background: var(--cream); }
+
+body {
+  margin: 0 auto;
+  max-width: 440px;          /* keeps it phone-shaped on big screens */
+  min-height: 100vh;
+  min-height: 100dvh;        /* the real height, minus the phone's toolbars */
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
+  color: var(--ink);
+  font: 16px/1.5 var(--body);
+}
+
+/* "clip" hides the part of a screen that is still off to the side while it
+   slides in. The margin and padding let it use the full width of the phone. */
+main { flex: 1; display: flex; flex-direction: column; margin: 0 -20px; padding: 0 20px; overflow-x: clip; }
+
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 0 20px;
+  animation: slide-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+h1, h2, p { margin: 0 0 12px; }
+h2 {
+  font: 600 clamp(38px, 12vw, 46px)/1.05 var(--headline);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+em { color: var(--pink-text); font-style: italic; }
+h1:focus, h2:focus { outline: none; }   /* titles get focus for screen readers only */
+
+.small { font-size: 15px; color: var(--ink-soft); }
+.centred { text-align: center; }
+
+.icon {
+  width: 28px; height: 28px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.4;   /* 1.6 px on screen at 28 px */
+  stroke-linecap: round; stroke-linejoin: round;
+}
+
+
+/* ---------- BACKGROUND ---------- */
+
+.background { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+.blob { position: absolute; width: 350px; height: 350px; border-radius: 50%; filter: blur(85px); }
+.blob-teal { top: -90px; left: -110px; background: var(--blob-teal); opacity: 0.42; }
+.blob-pink { right: -110px; bottom: -80px; background: var(--blob-pink); opacity: 0.5; }
+#pond { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+
+/* ---------- LIQUID GLASS ---------- */
+
+.glass {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(23, 56, 58, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 28px -12px rgba(23, 56, 58, 0.18);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+/* Only where the browser can do it (app.js adds "can-bend") */
+.can-bend .glass { backdrop-filter: blur(6px) url(#glass-bend) blur(12px) saturate(1.4); }
+
+
+/* ---------- WELCOME ---------- */
+
+.screen-welcome { align-items: center; text-align: center; text-wrap: balance; padding-top: 7vh; }
+
+.title {
+  margin-bottom: 18px;
+  font: 600 clamp(76px, 25.5vw, 112px)/1 var(--headline);
+  letter-spacing: -0.03em;
+  color: var(--title-face);
+  white-space: nowrap;
+  perspective: 700px;
+}
+.letter { position: relative; display: inline-block; transform-style: preserve-3d; transform: rotateX(14deg) rotateY(-18deg); }
+.letter-italic { font-style: italic; }
+/* The front copy sets the letter's size. The others sit exactly behind it. */
+.letter .side { position: absolute; inset: 0; color: var(--title-side); }
+.letter .face { position: relative; display: inline-block; }
+
+.tagline { max-width: 12em; font: 600 27px/1.15 var(--headline); letter-spacing: -0.01em; text-wrap: balance; }
+
+.start-space { flex: 1; display: grid; place-items: center; min-height: 225px; }
+.start {
+  width: 138px; height: 138px;
+  border: 0; border-radius: 50%;
+  background: var(--pink); color: var(--ink);
+  font: 600 30px/1 var(--headline);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), 0 14px 30px -10px rgba(168, 42, 89, 0.5);
+  cursor: pointer;
+}
+
+.pill { margin: 0; padding: 12px 16px; border-radius: 99px; font-size: 13px; }
+
+
+/* ---------- TOP BAR AND PROGRESS ---------- */
+
+.topbar { display: flex; align-items: center; gap: 12px; padding-top: 12px; }
+.back { margin-left: -12px; background: none; border: 0; }
+
+.dots { display: flex; gap: 6px; }
+.dots span { width: 8px; height: 8px; border-radius: 99px; background: rgba(23, 56, 58, 0.25); transition: width 0.3s, background 0.3s; }
+.dots .active { width: 30px; background: var(--pink); }
+
+.step { margin: 0; font-size: 15px; color: var(--ink-soft); }
+.topbar .step { margin-left: auto; }
+
+.progress { height: 5px; margin: 10px 0 24px; border-radius: 99px; background: rgba(23, 56, 58, 0.12); overflow: hidden; }
+.progress span { display: block; height: 100%; border-radius: 99px; background: var(--pink); }
+
+
+/* ---------- BUTTONS ---------- */
+
+button, input { font: inherit; color: inherit; }
+button, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { -webkit-user-select: none; user-select: none; }
+:is(button, a, input):focus-visible { outline: 3px solid var(--teal-text); outline-offset: 3px; }
+
+/* .actions sits at the bottom of the screen, where thumbs can reach */
+.actions { display: grid; gap: var(--gap); width: 100%; margin-top: auto; padding-top: 24px; }
+/* This one stays in view while you scroll, with a soft fade behind it */
+.actions-sticky {
+  position: sticky; bottom: 0;
+  width: auto; margin-inline: -20px; padding: 36px 20px 14px;
+  background: linear-gradient(rgba(255, 238, 228, 0), rgba(255, 238, 228, 0.94) 45%);
+  pointer-events: none;
+}
+.actions-sticky .button { pointer-events: auto; }
+
+.button {
+  display: grid; place-items: center;
+  width: 100%; min-height: 60px;
+  padding: 8px 24px;
+  border: 0; border-radius: 99px;
+  background: var(--pink); color: var(--ink);
+  font-size: 17px; font-weight: 600; text-decoration: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 12px 24px -12px rgba(168, 42, 89, 0.55);
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.button:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
+.button-plain { background: transparent; border: 1.5px solid var(--ink); box-shadow: none; }
+
+.link-button {
+  min-height: 44px; border: 0; background: none;
+  color: var(--pink-text); font-weight: 600;
+  text-decoration: underline; text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.round-button {
+  display: grid; place-items: center;
+  width: 64px; height: 64px; flex: none; padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+}
+.round-button.back { width: 44px; height: 44px; }
+
+:is(.button, .option, .chip, .round-button, .start):active:not(:disabled) { transform: scale(0.97); }
+
+
+/* ---------- AGE ---------- */
+
+#age-form { flex: 1; display: flex; flex-direction: column; }
+.stepper { display: flex; align-items: center; justify-content: space-between; margin: auto 0 0; }
+.age-number {
+  width: 100%; min-width: 0;
+  border: 0; border-radius: 24px; background: none;
+  font: 600 120px/1.1 var(--headline); letter-spacing: -0.04em; text-align: center;
+  appearance: textfield; -moz-appearance: textfield;
+}
+.age-number::-webkit-inner-spin-button { display: none; }
+.form-error { min-height: 1.5em; margin: 8px 0; color: var(--pink-text); font-weight: 600; text-align: center; }
+
+
+/* ---------- OPTION CARDS ---------- */
+
+.options { display: grid; gap: var(--gap); margin-top: 16px; }
+.options-grid { grid-template-columns: 1fr 1fr; }
+
+.option {
+  display: flex; align-items: center; gap: 18px;
+  min-height: 92px; padding: 18px 22px;
+  border-radius: 28px;
+  color: inherit; text-align: left; text-decoration: none;
+  font-size: 17px; font-weight: 600;
+  cursor: pointer;
+}
+.options-grid .option { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 158px; }
+.options-grid .icon { width: 40px; height: 40px; stroke-width: 1; }  /* 1.6 px on screen at this size */
+.option .icon { color: var(--teal-text); }
+.option[aria-pressed="true"] { border-color: var(--pink-border); box-shadow: inset 0 0 0 1.5px var(--pink-border), 0 10px 28px -12px rgba(23, 56, 58, 0.18); }
+.option-words { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.option-words small { font-size: 15px; font-weight: 400; color: var(--ink-soft); }
+
+
+/* ---------- LOCATION, SCANNING AND PROBLEMS ---------- */
+
+.badge { display: grid; place-items: center; width: 92px; height: 92px; margin: 8vh 0 28px; border-radius: 30px; color: var(--teal-text); }
+.badge .icon { width: 40px; height: 40px; stroke-width: 1; }
+
+/* The rings of the radar are drawn by the pond in app.js */
+.radar { position: relative; width: min(100%, 340px, 46vh); aspect-ratio: 1; margin: auto; }
+.radar-you, .radar-dot { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); }
+.radar-you { left: 50%; top: 50%; width: 22px; height: 22px; background: var(--pink); border: 4px solid #fff; box-shadow: 0 4px 12px rgba(168, 42, 89, 0.5); z-index: 1; }
+.radar-dot { width: 12px; height: 12px; background: var(--teal); border: 2px solid #fff; animation: pop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) backwards; }
+
+/* Both keep their size from the start, so nothing jumps when the count arrives */
+#screen-scan .actions { min-height: 84px; }
+.scan-card { min-height: 74px; align-content: center; margin: 20px 0 0; padding: 12px 24px; border-radius: 28px; text-align: center; }
+.scan-card strong { font: 600 34px/1 var(--headline); margin-right: 4px; }
+
+
+/* ---------- INTERESTS ---------- */
+
+.chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 0; }
+.chip {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 46px; padding: 8px 16px;
+  border-radius: 99px;
+  font-size: 15px; font-weight: 500;
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] { background: var(--pink); border-color: var(--pink-border); }
+.chip-count { color: var(--ink-soft); font-weight: 400; }
+.chip[aria-pressed="true"] .chip-count { color: inherit; }
+.chip-age { padding: 2px 8px; border-radius: 99px; background: var(--ink); color: var(--cream); font-size: 12px; font-weight: 600; }
+
+.note { margin: 6px 0 14px; padding: 14px 20px; border-radius: 28px; font-size: 15px; }
+
+
+/* ---------- RESULT CARD ---------- */
+
+.card { border-radius: 32px; overflow: hidden; margin-bottom: 14px; animation: fade-in 0.7s ease-out; }
+.card-words { padding: 22px 24px 14px; }
+.place-name { font-size: clamp(32px, 10vw, 40px); }
+.tag { width: fit-content; padding: 5px 13px; border-radius: 99px; background: rgba(46, 196, 182, 0.2); font-size: 14px; font-weight: 600; }
+
+.map { display: block; width: 100%; height: 190px; background: #f6e9d6; }
+.map path { fill: none; }
+.map .map-park { fill: rgba(46, 196, 182, 0.35); }
+.map .map-water { fill: rgba(46, 196, 182, 0.2); }
+.map .map-road { stroke: #fff; stroke-width: 11; }
+.map .map-lane { stroke: #fff; stroke-width: 5; }
+.map-pin ellipse { fill: rgba(23, 56, 58, 0.25); }
+.map .map-pin path { fill: var(--pink-border); }
+.map-pin circle { fill: #fff; }
+
+
+/* ---------- CREDIT (only on screens that show map data) ---------- */
+
+.credit { display: none; padding: 0 0 12px; font-size: 13px; text-align: center; color: var(--ink-soft); }
+.credit a { color: var(--pink-text); }
+:is([data-screen="scan"], [data-screen="interests"], [data-screen="pick"], [data-screen="list"]) .credit { display: block; }
+
+
+/* ---------- ANIMATIONS ---------- */
+
+@keyframes slide-in { from { transform: translateX(100vw); } }
+@keyframes fade-in  { from { opacity: 0; } }
+@keyframes pop      { from { transform: translate(-50%, -50%) scale(0); } }
+
+/* Some people get dizzy from movement and turn it off in their phone's
+   settings. If they have, switch off every animation here too.         */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

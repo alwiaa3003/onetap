@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>OneTap</title>
+  <meta name="description" content="Three quick questions, one tap, one good thing to do near you.">
+
+  <!-- Makes the page fit phone screens properly -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <!-- Makes OneTap look like an app when added to the home screen -->
+  <meta name="application-name" content="OneTap">
+  <meta name="theme-color" content="#fff3e3">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="OneTap">
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+
+  <!-- The two fonts, from Google Fonts. Without internet, similar ones are used. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,600&amp;family=Inter:wght@400;500;600&amp;display=swap">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- HOW THIS PAGE WORKS
+       Every <section class="screen"> is one screen of the app.
+       They are all here from the start, but only one is visible at a time.
+       app.js decides which one, using the id (like "screen-age"). -->
+
+  <!-- THE ICONS. Nothing here is visible by itself.
+       Each drawing is used elsewhere by its name, like icon-solo. -->
+  <svg width="0" height="0" class="library" aria-hidden="true">
+    <symbol id="icon-solo" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-4 3.7-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></symbol>
+    <symbol id="icon-friends" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.5-3.6 3.1-5.8 6.5-5.8s6 2.2 6.5 5.8M15.5 5.3a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .9 3.2 2.7 3.5 5.2"/></symbol>
+    <symbol id="icon-partner" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.1A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/></symbol>
+    <symbol id="icon-family" viewBox="0 0 24 24"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="12" cy="14.5" r="2.2"/><path d="M2.5 19c.2-4 1.8-6 4.5-6 .9 0 1.7.2 2.4.7M21.5 19c-.2-4-1.8-6-4.5-6-.9 0-1.7.2-2.4.7M8 21.5c.3-2.2 1.8-3.4 4-3.4s3.7 1.2 4 3.4"/></symbol>
+    <symbol id="icon-chill" viewBox="0 0 24 24"><path d="M5 9h11v5.5a4.5 4.5 0 0 1-4.5 4.5h-2A4.5 4.5 0 0 1 5 14.5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5c-.8 1 .8 1.8 0 3M12.5 3.5c-.8 1 .8 1.8 0 3"/></symbol>
+    <symbol id="icon-active" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8.5-11h-6z"/></symbol>
+    <symbol id="icon-social" viewBox="0 0 24 24"><path d="M20.5 11.5c0 4-3.8 7-8.5 7-1 0-2-.1-2.9-.4L4.5 20l1-3.8a6.5 6.5 0 0 1-2-4.7c0-4 3.8-7 8.5-7s8.5 3 8.5 7zM8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></symbol>
+    <symbol id="icon-adventurous" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+    <symbol id="icon-indoor" viewBox="0 0 24 24"><path d="m4 11.5 8-7 8 7M6 10v9.5h12V10M10 19.5v-5h4v5"/></symbol>
+    <symbol id="icon-outdoor" viewBox="0 0 24 24"><path d="M12 21v-9M12 16l3-2.5M12 3.5c-4 0-6.5 2.8-6.5 6 0 3.5 2.7 6 6.5 6s6.5-2.5 6.5-6c0-3.2-2.5-6-6.5-6z"/></symbol>
+    <symbol id="icon-any" viewBox="0 0 24 24"><path d="M3.5 8H7c5 0 5 8 10 8h3.5M3.5 16H7c5 0 5-8 10-8h3.5M18 5.5 20.5 8 18 10.5M18 13.5l2.5 2.5-2.5 2.5"/></symbol>
+    <symbol id="icon-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="m9 21 2.5-6-1.5-3 1-4.5 3 3 3 1M11 7.5 7.5 9.5 7 13M11.5 15l2.5 2 1 4"/></symbol>
+    <symbol id="icon-ride" viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16 9.5 9H15l3 7M9.5 9l3.5 7H6M8 9h3M15 9l-.8-3h2.3"/></symbol>
+    <symbol id="icon-anywhere" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.3 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.3-3.5-8.5s1-6 3.5-8.5z"/></symbol>
+    <symbol id="icon-free" viewBox="0 0 24 24"><path d="M4.5 10.5h15V20h-15zM3 7h18v3.5H3zM12 7v13M12 7c-1.5-3.5-6-4-6-1.5C6 7 9 7 12 7zM12 7c1.5-3.5 6-4 6-1.5C18 7 15 7 12 7z"/></symbol>
+    <symbol id="icon-cheap" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5.5"/><path d="M14.3 9.8a5.5 5.5 0 1 1-4.6 4.6M9 6.8v4.4"/></symbol>
+    <symbol id="icon-treat" viewBox="0 0 24 24"><path d="M7 4.5h10l4 5.5-9 10.5L3 10zM3 10h18M12 20.5 8.5 10 12 4.5l3.5 5.5z"/></symbol>
+    <symbol id="icon-hour" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5h3.5"/></symbol>
+    <symbol id="icon-hours" viewBox="0 0 24 24"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 3 6 4 8.5 1-2.5 4-4 4-8.5M8 20.5c0-4.5 3-6 4-8.5 1 2.5 4 4 4 8.5"/></symbol>
+    <symbol id="icon-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></symbol>
+    <symbol id="icon-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/></symbol>
+    <symbol id="icon-offline" viewBox="0 0 24 24"><path d="m4 4 16 16M8.5 15.5a5 5 0 0 1 7 0M5.5 12a9.5 9.5 0 0 1 4-2.3M14 9.6a9.5 9.5 0 0 1 4.5 2.4M2.8 8.6A14 14 0 0 1 6 6.5M10 5.2a14 14 0 0 1 11.2 3.4M12 19h.01"/></symbol>
+    <symbol id="icon-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 4.5c4-2 7 2 12 0v9c-5 2-8-2-12 0"/></symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></symbol>
+    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+    <!-- Bends whatever is behind the glass cards (Chrome and Edge only) -->
+    <filter id="glass-bend" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="1" seed="4" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="3" result="soft"/>
+      <feDisplacementMap in="SourceGraphic" in2="soft" scale="70" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+
+  <!-- THE BACKGROUND: two soft blobs, with a sheet of water on top -->
+  <div class="background" aria-hidden="true">
+    <div class="blob blob-teal"></div>
+    <div class="blob blob-pink"></div>
+    <canvas id="pond"></canvas>
+  </div>
+
+  <header class="topbar" id="topbar" hidden>
+    <button class="round-button back" id="back-button" type="button" aria-label="Go back"><svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg></button>
+    <div class="dots" id="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+    <p class="step" id="step">Question 1 of 3</p>
+  </header>
+
+  <main>
+    <!-- 1. WELCOME (app.js builds the 3D letters inside the title) -->
+    <section class="screen screen-welcome" id="screen-welcome">
+      <h1 class="title" id="title" tabindex="-1" aria-label="OneTap">One<em>Tap</em></h1>
+      <p class="tagline">Your phone decides your next <em>adventure.</em></p>
+      <p>Three quick questions, then one good thing to do nearby.</p>
+      <div class="start-space">
+        <button class="start" id="start-button" type="button">Start</button>
+      </div>
+      <p class="pill glass">Takes 30 seconds. Answers stay on your phone.</p>
+    </section>
+
+    <!-- 2. QUESTION 1: AGE -->
+    <section class="screen" id="screen-age" hidden>
+      <h2 tabindex="-1">How <em>old</em> are you?</h2>
+      <form id="age-form" novalidate>
+        <div class="stepper">
+          <button class="round-button glass" id="age-minus" type="button" aria-label="One year less"><svg class="icon" aria-hidden="true"><use href="#icon-minus"/></svg></button>
+          <input class="age-number" id="age-input" type="number" inputmode="numeric" aria-label="Your age" aria-describedby="age-error">
+          <button class="round-button glass" id="age-plus" type="button" aria-label="One year more"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></button>
+        </div>
+        <p class="form-error" id="age-error" role="alert"></p>
+        <p class="small centred" id="age-note"></p>
+        <div class="actions"><button class="button" type="submit">Continue</button></div>
+      </form>
+    </section>
+
+    <!-- 3. QUESTION 2: WHO (the cards are added by app.js) -->
+    <section class="screen" id="screen-who" hidden>
+      <h2 tabindex="-1">Who's coming <em>along?</em></h2>
+      <div class="options options-grid" id="who-options"></div>
+      <div class="actions"><button class="button" id="who-button" type="button">Continue</button></div>
+    </section>
+
+    <!-- 4. QUESTION 3: VIBE (the cards are added by app.js) -->
+    <section class="screen" id="screen-vibe" hidden>
+      <h2 tabindex="-1">What's the <em>vibe</em> right now?</h2>
+      <div class="options options-grid" id="vibe-options"></div>
+      <div class="actions"><button class="button" id="vibe-button" type="button">Scan around me</button></div>
+    </section>
+
+    <!-- 5a. WHY WE NEED YOUR LOCATION -->
+    <section class="screen" id="screen-location" hidden>
+      <div class="badge glass"><svg class="icon" aria-hidden="true"><use href="#icon-pin"/></svg></div>
+      <h2 tabindex="-1">Can we look <em>around?</em></h2>
+      <p>OneTap needs your location to find places near you. Your browser will ask you to allow it.</p>
+      <p class="small">It goes to a free OpenStreetMap search service, only to look up places. OneTap has no server and doesn't track you.</p>
+      <div class="actions"><button class="button" id="location-button" type="button">Share my location</button></div>
+    </section>
+
+    <!-- 5b. SCANNING (app.js adds a dot for each place it finds) -->
+    <section class="screen" id="screen-scan" hidden>
+      <h2 tabindex="-1">Looking <em>around</em> you</h2>
+      <div class="radar" id="radar" aria-hidden="true"></div>
+      <p class="scan-card glass" role="status">
+        <strong id="scan-count" hidden></strong>
+        <span id="scan-message"></span>
+      </p>
+      <div class="actions"><button class="button" id="scan-button" type="button" hidden>See what's here</button></div>
+    </section>
+
+    <!-- 6. INTERESTS (the chips are added by app.js) -->
+    <section class="screen" id="screen-interests" hidden>
+      <h2 tabindex="-1">What sounds <em>good?</em></h2>
+      <p class="note glass" id="interest-note" role="status"></p>
+      <div class="chips" id="interest-chips"></div>
+      <div class="actions actions-sticky"><button class="button" id="find-button" type="button">Find my one thing</button></div>
+    </section>
+
+    <!-- 7. THE ONE SUGGESTION (filled in by app.js) -->
+    <section class="screen" id="screen-pick" hidden>
+      <p class="note glass" id="pick-notice" role="status" hidden></p>
+      <article class="card glass">
+        <!-- A made-up little map, just for looks -->
+        <svg class="map" viewBox="0 0 350 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <path class="map-park" d="M0 0h112L90 78 0 92z"/>
+          <path class="map-water" d="M350 112c-50 6-62 40-104 46s-58 14-66 32h170z"/>
+          <path class="map-road" d="M-10 104 100 86l130-58 130-34M86-10l34 120 60 90M-10 168l134-52 112 4 124-62M236-10l-4 130 40 80"/>
+          <path class="map-lane" d="m28 100 14 48M160 59l22 58M290 13l14 74M60-10l48 92M126 136l-70 60M234 74l70-18"/>
+          <g class="map-pin"><ellipse cx="180" cy="119" rx="13" ry="4"/><path d="M180 117s-23-21-23-41a23 23 0 0 1 46 0c0 20-23 41-23 41z"/><circle cx="180" cy="76" r="8"/></g>
+        </svg>
+        <div class="card-words">
+          <p class="tag" id="pick-tag"></p>
+          <h2 class="place-name" id="pick-name" tabindex="-1"></h2>
+          <p id="pick-reason"></p>
+        </div>
+      </article>
+      <p class="small centred">Check it's open before you set off.</p>
+      <div class="actions">
+        <a class="button" id="pick-directions" target="_blank" rel="noopener">Take me there</a>
+        <button class="button button-plain" id="not-this-button" type="button">Not this</button>
+      </div>
+    </section>
+
+    <!-- 8. "NOT THIS" QUESTION (filled in by app.js) -->
+    <section class="screen" id="screen-followup" hidden>
+      <p class="step" id="followup-step"></p>
+      <div class="progress" aria-hidden="true"><span id="followup-bar"></span></div>
+      <p>Not that one. Let's get closer.</p>
+      <h2 tabindex="-1" id="followup-question"></h2>
+      <div class="options" id="followup-options"></div>
+    </section>
+
+    <!-- 9. THE TOP 3 LIST (filled in by app.js) -->
+    <section class="screen" id="screen-list" hidden>
+      <h2 tabindex="-1" id="list-title"></h2>
+      <p class="note glass" id="list-notice" role="status" hidden></p>
+      <p>Enough guessing. Tap one for directions, and check it's open before you set off.</p>
+      <div class="options" id="place-list"></div>
+      <div class="actions">
+        <button class="button button-plain" id="none-button" type="button">None of these</button>
+        <button class="link-button" id="restart-button" type="button">Start over</button>
+      </div>
+    </section>
+
+    <!-- ANY PROBLEM (the words are filled in by app.js) -->
+    <section class="screen" id="screen-problem" hidden>
+      <div class="badge glass" id="problem-icon"></div>
+      <h2 tabindex="-1" id="problem-title"></h2>
+      <p id="problem-text"></p>
+      <div class="actions">
+        <button class="button" id="problem-button" type="button"></button>
+        <button class="button button-plain" id="problem-second-button" type="button" hidden></button>
+      </div>
+    </section>
+  </main>
+
+  <!-- OpenStreetMap's data is free, but this credit is required -->
+  <footer class="credit">
+    Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>
+  </footer>
+
+  <!-- Shown if JavaScript is switched off -->
+  <noscript><p>OneTap needs JavaScript. Please switch it on in your browser settings.</p></noscript>
+
+  <!-- config.js must come first, because app.js uses the settings in it -->
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

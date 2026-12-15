@@ -1,0 +1,1124 @@
+/* =====================================================================
+   app.js  -  THE BRAIN OF ONETAP
+   Read it from top to bottom. It follows the same order as the app:
+     1. Memory        what the app remembers
+     2. Screens       showing one screen at a time
+     3. Questions     age, who, vibe
+     4. Location      asking the phone where you are
+     5. Places        asking OpenStreetMap what is nearby
+     6. Interests     the chips you can tap
+     7. Scoring       choosing the best place
+     8. The pick      showing the suggestion card
+     9. Narrowing     what happens after "Not this"
+    10. Problems      friendly error messages
+    11. Pond          the water ripples in the background
+    12. 3D title      the letters that turn toward your finger
+    13. Start         connecting the buttons and starting up
+   Sections 11 and 12 are only decoration. They are the hardest to read,
+   so skip them until you are curious.
+   Settings you may want to change are in config.js, not here.
+   ===================================================================== */
+
+
+/* ---------- 1. MEMORY ---------- */
+
+// "state" is the app's short-term memory. It is forgotten on refresh.
+const state = {
+  answers: loadAnswers(),        // age, who, vibe, interests
+  position: null,                // { lat, lon } once we know it
+  radius: SEARCH_RADIUS,         // how far to search, in metres
+  places: [],                    // every place found nearby
+  filters: {},                   // follow-up answers, e.g. { setting: {label: "Indoor", ...} }
+  notThisCount: 0,               // how many times "Not this" was tapped
+  seenIds: new Set(loadFromBrowser(sessionStorage, "onetap-seen", [])), // never shown twice
+};
+
+// Browsers can keep small notes for a website. There are two notebooks:
+//   localStorage   = kept until you clear it (your answers)
+//   sessionStorage = wiped when the tab closes (the scan, places already seen)
+// Private browsing can block both, so we "try" and carry on if it fails.
+function loadFromBrowser(storage, name, fallback) {
+  try {
+    return JSON.parse(storage.getItem(name)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveToBrowser(storage, name, value) {
+  try {
+    storage.setItem(name, JSON.stringify(value));
+  } catch {
+    // Not a disaster: the app still works, it just won't remember this.
+  }
+}
+
+function loadAnswers() {
+  return loadFromBrowser(localStorage, "onetap-answers", {});
+}
+
+function saveAnswer(name, value) {
+  state.answers[name] = value;
+  saveToBrowser(localStorage, "onetap-answers", state.answers);
+}
+
+
+/* ---------- 2. SCREENS ---------- */
+
+// The three question screens, in order. Used for the progress dots.
+const QUESTION_SCREENS = ["age", "who", "vibe"];
+
+// A short way to find something on the page by its id
+function find(id) {
+  return document.getElementById(id);
+}
+
+function currentScreen() {
+  return document.body.dataset.screen;
+}
+
+// Hide every screen, then show the one we want. style.css slides it in.
+function showScreen(name) {
+  document.querySelectorAll(".screen").forEach((screen) => { screen.hidden = true; });
+  const screen = find("screen-" + name);
+  screen.hidden = false;
+  document.body.dataset.screen = name;
+  updateTopbar(name);
+  window.scrollTo(0, 0);
+  // Moving focus to the title makes screen readers announce the new screen
+  screen.querySelector("h1, h2").focus({ preventScroll: true });
+  updateEffects(name);
+}
+
+// Show the back button and progress dots on the question screens only
+function updateTopbar(name) {
+  const step = QUESTION_SCREENS.indexOf(name); // -1 means "not a question"
+  find("topbar").hidden = step === -1;
+  if (step === -1) return;
+  find("step").textContent = `Question ${step + 1} of ${QUESTION_SCREENS.length}`;
+  [...find("dots").children].forEach((dot, index) => {
+    dot.classList.toggle("active", index === step);
+  });
+}
+
+function goBack() {
+  if (currentScreen() === "vibe") askWho();
+  else if (currentScreen() === "who") askAge();
+  else showScreen("welcome");
+}
+
+// Make one element with a style name and some text.
+// textContent treats place names as plain text, so they can't break the page.
+function makeElement(tag, className, text = "") {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+// Make one of the line icons stored at the top of index.html
+function makeIcon(name) {
+  const box = document.createElement("template");
+  box.innerHTML = `<svg class="icon" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
+  return box.content.firstChild;
+}
+
+// Write a headline. The part between *stars* becomes pink italics.
+function setHeadline(id, text) {
+  const parts = text.split("*"); // "How *far* is it" becomes "How ", "far", " is it"
+  find(id).replaceChildren(...parts.map((part, index) => (index === 1 ? makeElement("em", "", part) : part)));
+}
+
+// Fill a box with glass option cards. onChoose runs when one is tapped.
+function showOptions(boxId, options, selectedValue, onChoose) {
+  const cards = options.map((option) => {
+    const card = makeElement("button", "option glass");
+    card.type = "button";
+    card.setAttribute("aria-pressed", String(option.value === selectedValue));
+    const words = makeElement("span", "option-words", option.label);
+    if (option.detail) words.append(makeElement("small", "", option.detail));
+    card.append(makeIcon(option.icon), words);
+    card.addEventListener("click", () => {
+      cards.forEach((other) => other.setAttribute("aria-pressed", String(other === card)));
+      onChoose(option);
+    });
+    return card;
+  });
+  find(boxId).replaceChildren(...cards);
+}
+
+
+/* ---------- 3. QUESTIONS ---------- */
+
+function askAge() {
+  find("age-input").value = state.answers.age ?? DEFAULT_AGE; // remembered from last time
+  find("age-error").textContent = "";
+  // Written from config.js, so the note stays true if you change the limits
+  find("age-note").textContent = `Bars and nightlife unlock at ${AGE_RULES.alcohol.minAge}. Games and arcades at ${AGE_RULES.adult.minAge}.`;
+  showScreen("age");
+}
+
+function changeAge(amount) {
+  const age = Math.round(Number(find("age-input").value)) + amount;
+  find("age-input").value = Math.min(MAX_AGE, Math.max(MIN_AGE, age));
+  find("age-error").textContent = "";
+}
+
+// A tap changes the age by one. Holding the button down keeps it going.
+function connectAgeButton(id, amount) {
+  const button = find(id);
+  let timer;
+  let wasHeld = false;
+  button.addEventListener("pointerdown", () => {
+    wasHeld = false;
+    timer = setTimeout(() => {
+      wasHeld = true;
+      timer = setInterval(() => changeAge(amount), 80);
+    }, 400);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((name) => {
+    button.addEventListener(name, () => { clearTimeout(timer); clearInterval(timer); });
+  });
+  button.addEventListener("click", () => {
+    if (!wasHeld) changeAge(amount);
+    wasHeld = false;
+  });
+}
+
+function submitAge(event) {
+  event.preventDefault(); // stop the browser from reloading the page
+  const age = Number(find("age-input").value);
+  const isValid = Number.isInteger(age) && age >= MIN_AGE && age <= MAX_AGE;
+  if (!isValid) {
+    find("age-error").textContent = `Please use a whole number from ${MIN_AGE} to ${MAX_AGE}.`;
+    return;
+  }
+  saveAnswer("age", age);
+  askWho();
+}
+
+function askWho() {
+  askWithCards("who", WHO_OPTIONS);
+}
+
+function askVibe() {
+  askWithCards("vibe", VIBE_OPTIONS);
+}
+
+// Both card questions work the same way: pick one card, then the button wakes up
+function askWithCards(name, options) {
+  const button = find(name + "-button");
+  button.disabled = !state.answers[name];
+  showOptions(name + "-options", options, state.answers[name], (option) => {
+    saveAnswer(name, option.value);
+    button.disabled = false;
+  });
+  showScreen(name);
+}
+
+
+/* ---------- 4. LOCATION ---------- */
+
+// Ask the browser where we are. The browser shows its own "Allow?" box.
+// A Promise means "I'll have the answer in a moment", and "await" waits for it.
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("location-unavailable"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (result) => resolve({ lat: result.coords.latitude, lon: result.coords.longitude }),
+      (error) => reject(new Error(error.code === 1 ? "location-denied" : "location-unavailable")),
+      { timeout: LOCATION_TIMEOUT, maximumAge: 60000 },
+    );
+  });
+}
+
+// Explain why we need the location first, unless you already said yes before
+async function askLocation() {
+  if (await isLocationAllowed()) scan();
+  else showScreen("location");
+}
+
+async function isLocationAllowed() {
+  try {
+    const permission = await navigator.permissions.query({ name: "geolocation" });
+    return permission.state === "granted";
+  } catch {
+    return false; // some browsers can't tell us, so just explain
+  }
+}
+
+// Distance in metres between two points, as the crow flies.
+// This is a well-known recipe called the "haversine formula".
+function distanceBetween(a, b) {
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  const earthRadius = 6371000;
+  const latGap = toRadians(b.lat - a.lat);
+  const lonGap = toRadians(b.lon - a.lon);
+  const h = Math.sin(latGap / 2) ** 2
+    + Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(lonGap / 2) ** 2;
+  return 2 * earthRadius * Math.asin(Math.sqrt(h));
+}
+
+
+/* ---------- 5. PLACES ---------- */
+
+const MAX_DOTS = 18; // dots drawn on the radar, however many places there are
+
+// The whole scan: find you, find places, then show how many there are.
+async function scan() {
+  prepareScanScreen();
+  setScanMessage("Finding where you are. If your browser asks, tap Allow.");
+  try {
+    const shortWait = wait(SHORTEST_SCAN); // so the radar doesn't just flash by
+    state.position = await getPosition();
+    setScanMessage("Looking for good places around you...");
+    const rawPlaces = await getPlaces(state.position, state.radius);
+    state.places = preparePlaces(rawPlaces);
+    await shortWait;
+    showFound();
+  } catch (error) {
+    showProblem(error.message);
+  }
+}
+
+function prepareScanScreen() {
+  find("radar").replaceChildren(makeElement("span", "radar-you"));
+  find("scan-count").hidden = true;
+  find("scan-button").hidden = true;
+  showScreen("scan");
+}
+
+function setScanMessage(text) {
+  find("scan-message").textContent = text;
+}
+
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+// Use the saved scan if it is still good. Otherwise ask the map servers.
+async function getPlaces(position, radius) {
+  const saved = loadFromBrowser(sessionStorage, "onetap-scan", null);
+  const settings = JSON.stringify([CATEGORIES, RESTRICTED_TAGS]); // rescan if you edit config.js
+  const isStillGood = saved && saved.radius === radius && saved.settings === settings
+    && distanceBetween(saved.position, position) < CACHE_DISTANCE;
+  if (isStillGood) return saved.places;
+
+  const places = await fetchPlaces(position, radius);
+  saveToBrowser(sessionStorage, "onetap-scan", { position, radius, settings, places });
+  return places;
+}
+
+// Ask every map server. If none of them answers, pause and ask them all once more.
+async function fetchPlaces(position, radius) {
+  const startTime = Date.now();
+  const firstTry = await tryAllServers(position, radius);
+  if (firstTry) return firstTry;
+
+  // Don't start a second round if you have already been waiting a long time
+  if (Date.now() - startTime < RETRY_ONLY_WITHIN) {
+    setScanMessage("The map servers are busy. Trying once more...");
+    await wait(RETRY_PAUSE);
+    const secondTry = await tryAllServers(position, radius);
+    if (secondTry) return secondTry;
+  }
+  throw new Error("map-failed");
+}
+
+// Try each server in turn until one gives a proper answer.
+// Gives back null if none of them did.
+async function tryAllServers(position, radius) {
+  for (const server of MAP_SERVERS) {
+    if (!navigator.onLine) throw new Error("offline");
+    const isLast = server === MAP_SERVERS.at(-1);
+    const patience = isLast ? LAST_MAP_TIMEOUT : MAP_TIMEOUT;
+    try {
+      return await askMapServer(server, buildQuery(position, radius, patience), patience);
+    } catch (error) {
+      console.warn("Map server failed:", server, error.message);
+      if (!isLast) setScanMessage("That map was busy. Trying a backup. This can take a minute...");
+    }
+  }
+  return null;
+}
+
+// Write one question, in the map's own language, covering every category.
+// nwr = points, outlines and groups. around = within this many metres of you.
+// ["name"] skips places with no name.
+function buildQuery(position, radius, patience) {
+  const valuesByKey = {}; // ends up like { amenity: ["cafe", "bar"], shop: ["books"] }
+  CATEGORIES.flatMap((category) => category.tags).forEach((tag) => {
+    valuesByKey[tag.key] ??= [];
+    valuesByKey[tag.key].push(tag.value);
+  });
+  const area = `(around:${radius},${position.lat.toFixed(5)},${position.lon.toFixed(5)})`;
+  const lines = Object.entries(valuesByKey).map(
+    ([key, values]) => `nwr["${key}"~"^(${values.join("|")})$"]["name"]${area};`,
+  );
+  const seconds = Math.round(patience / 1000); // the server should give up when we do
+  return `[out:json][timeout:${seconds}];(${lines.join("")});out center;`;
+}
+
+async function askMapServer(server, query, patience) {
+  const response = await fetch(server, {
+    method: "POST",
+    body: new URLSearchParams({ data: query }),
+    signal: AbortSignal.timeout(patience), // give up if it takes too long
+  });
+  if (!response.ok) throw new Error("status " + response.status);
+  const result = await response.json(); // fails if we were sent an error page
+  // A busy server can say "OK" but leave a note that it gave up half-way
+  if (result.remark?.includes("error")) throw new Error(result.remark);
+  return tidyPlaces(result.elements);
+}
+
+// Turn the map's long answer into a short, clean list
+function tidyPlaces(elements) {
+  const tidy = new Map(); // a Map keeps one entry per key, so doubles disappear
+  for (const element of elements) {
+    const tags = element.tags ?? {};
+    const point = element.center ?? element; // big places have a centre point
+    const match = findCategory(tags);
+    const isPrivate = tags.access === "private" || tags.access === "no";
+    if (!tags.name || !match || isPrivate || point.lat === undefined) continue;
+
+    // Same name and category in nearly the same spot = the same place
+    const key = [tags.name, match.category.id, point.lat.toFixed(3), point.lon.toFixed(3)].join("|");
+    if (tidy.has(key)) continue;
+    tidy.set(key, {
+      id: key,
+      name: tags.name,
+      lat: point.lat,
+      lon: point.lon,
+      categoryId: match.category.id,
+      setting: match.tag.setting ?? match.category.setting,
+      ageRules: findAgeRules(tags, match.category),
+    });
+  }
+  return [...tidy.values()];
+}
+
+// Which category does a place belong to? The first match in config.js wins.
+function findCategory(tags) {
+  for (const category of CATEGORIES) {
+    const tag = category.tags.find((wanted) => tags[wanted.key] === wanted.value);
+    if (tag) return { category, tag };
+  }
+  return null;
+}
+
+// Collect every age rule that applies: the category's, plus the safety net
+function findAgeRules(tags, category) {
+  const extraRules = RESTRICTED_TAGS
+    .filter((restricted) => tags[restricted.key] === restricted.value)
+    .map((restricted) => restricted.rule);
+  return [category.ageRule, ...extraRules];
+}
+
+// Add the distance from you, and the full category details, to each place
+function preparePlaces(rawPlaces) {
+  return rawPlaces.map((place) => ({
+    ...place,
+    distance: distanceBetween(state.position, place),
+    category: CATEGORIES.find((category) => category.id === place.categoryId),
+  }));
+}
+
+// Every age rule on the place must be satisfied
+function isAllowed(place) {
+  return place.ageRules.every((name) => {
+    const rule = AGE_RULES[name];
+    const isOldEnough = state.answers.age >= rule.minAge;
+    const isHiddenForFamily = rule.hideForFamily && state.answers.who === "family";
+    return isOldEnough && !isHiddenForFamily;
+  });
+}
+
+// Show the real count, and a dot for some of the places
+function showFound() {
+  const found = state.places.filter(isAllowed);
+  if (found.length === 0) {
+    showProblem(state.radius < WIDER_SEARCH_RADIUS ? "nothing-nearby" : "nothing-nearby-wide");
+    return;
+  }
+  stopRepeatingRipples();
+  showPlaceDots(found);
+  find("scan-count").textContent = found.length.toLocaleString();
+  find("scan-count").hidden = false;
+  setScanMessage(`${found.length === 1 ? "place" : "places"} within ${state.radius / 1000} km`);
+  find("scan-button").hidden = false;
+  drawScene(); // in case the layout moved and the rings need to follow
+}
+
+// The dots are real: each one sits in the true direction and distance from you
+function showPlaceDots(places) {
+  const gap = Math.max(1, Math.floor(places.length / MAX_DOTS)); // take a spread, not just the first few
+  const some = places.filter((place, index) => index % gap === 0).slice(0, MAX_DOTS);
+  const eastShrink = Math.cos((state.position.lat * Math.PI) / 180); // the globe narrows toward the poles
+  some.forEach((place, index) => {
+    const angle = Math.atan2(place.lat - state.position.lat, (place.lon - state.position.lon) * eastShrink);
+    const reach = Math.min(1, place.distance / state.radius) * 48; // percent of the radar's width
+    const dot = makeElement("span", "radar-dot");
+    dot.style.left = `${50 + Math.cos(angle) * reach}%`;
+    dot.style.top = `${50 - Math.sin(angle) * reach}%`;
+    dot.style.animationDelay = `${index * 80}ms`; // so they pop in one by one
+    find("radar").append(dot);
+  });
+}
+
+
+/* ---------- 6. INTERESTS ---------- */
+
+// Only categories that exist nearby AND are allowed for this person,
+// each with how many there are
+function availableCategories() {
+  const allowed = state.places.filter(isAllowed);
+  return CATEGORIES
+    .map((category) => ({ ...category, count: allowed.filter((place) => place.categoryId === category.id).length }))
+    .filter((category) => category.count > 0);
+}
+
+// The chosen categories that are available. Nothing chosen = everything.
+function chosenCategoryIds() {
+  const available = availableCategories().map((category) => category.id);
+  const chosen = available.filter((id) => state.answers.interests?.includes(id));
+  return chosen.length > 0 ? chosen : available;
+}
+
+function askInterests() {
+  resetNarrowing();
+  find("interest-chips").replaceChildren(...availableCategories().map(makeChip));
+  updateInterestNote();
+  showScreen("interests");
+}
+
+function makeChip(category) {
+  const chip = makeElement("button", "chip glass", category.label);
+  chip.type = "button";
+  chip.dataset.id = category.id;
+  chip.dataset.count = category.count;
+  chip.append(makeElement("span", "chip-count", category.count.toLocaleString()));
+  const minAge = AGE_RULES[category.ageRule].minAge;
+  if (minAge > 0) chip.append(makeElement("span", "chip-age", `${minAge}+`));
+  chip.setAttribute("aria-pressed", String(Boolean(state.answers.interests?.includes(category.id))));
+  chip.addEventListener("click", () => {
+    const isOn = chip.getAttribute("aria-pressed") === "true";
+    chip.setAttribute("aria-pressed", String(!isOn));
+    updateInterestNote();
+  });
+  return chip;
+}
+
+function pressedChips() {
+  return [...document.querySelectorAll('.chip[aria-pressed="true"]')];
+}
+
+function updateInterestNote() {
+  const total = pressedChips().reduce((sum, chip) => sum + Number(chip.dataset.count), 0);
+  find("interest-note").textContent = total === 0
+    ? "Tap as many as you like. Pick none and we'll choose from everything."
+    : `${total.toLocaleString()} ${total === 1 ? "place" : "places"} to choose from. We'll pick one.`;
+}
+
+function submitInterests() {
+  saveAnswer("interests", pressedChips().map((chip) => chip.dataset.id));
+  showNextResult();
+}
+
+
+/* ---------- 7. SCORING ---------- */
+
+// Places that are allowed, not seen yet, in the chosen interests,
+// and that pass every follow-up answer so far
+function getCandidates() {
+  const chosenIds = chosenCategoryIds();
+  const filters = activeFilters().map((filter) => filter.option);
+  return state.places.filter((place) => isAllowed(place)
+    && !state.seenIds.has(place.id)
+    && chosenIds.includes(place.categoryId)
+    && filters.every((option) => option.fits(place)));
+}
+
+// Add up the points for one place. The weights are in config.js.
+// categoryLuck is a random number from 0 to 1 for each category.
+function scorePlace(place, categoryLuck) {
+  const { vibe, who, bestHours } = place.category;
+  const vibePoints = vibe[state.answers.vibe] * SCORE_WEIGHTS.vibe;
+  const whoPoints = who[state.answers.who] * SCORE_WEIGHTS.who;
+  const timePoints = isGoodTime(bestHours) ? SCORE_WEIGHTS.timeOfDay : 0;
+  // If you said "Anywhere", being close stops mattering
+  const goesAnywhere = state.filters.distance?.option.value === "anywhere";
+  const closenessPoints = goesAnywhere ? 0 : (1 - place.distance / state.radius) * SCORE_WEIGHTS.closeness;
+  // Most of the luck belongs to the category, the rest to the place itself.
+  // Otherwise 400 restaurants would get 400 lucky rolls and nearly always win.
+  const luck = categoryLuck[place.categoryId] * 0.8 + Math.random() * 0.2;
+  const randomPoints = luck * SCORE_WEIGHTS.random;
+  return vibePoints + whoPoints + timePoints + closenessPoints + randomPoints;
+}
+
+// Is it currently between these two hours?
+function isGoodTime(bestHours) {
+  if (!bestHours) return false;
+  const [from, to] = bestHours;
+  const now = new Date().getHours();
+  const crossesMidnight = from > to; // for example 19 to 2
+  return crossesMidnight ? now >= from || now < to : now >= from && now < to;
+}
+
+// Score every candidate, sort from best to worst, and take the top few.
+// Anything taken is marked as seen, so it can't come up again.
+function takeBestPlaces(howMany) {
+  const categoryLuck = {};
+  CATEGORIES.forEach((category) => { categoryLuck[category.id] = Math.random(); });
+  const best = getCandidates()
+    .map((place) => ({ place, score: scorePlace(place, categoryLuck) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, howMany)
+    .map((scored) => scored.place);
+  best.forEach((place) => state.seenIds.add(place.id));
+  saveToBrowser(sessionStorage, "onetap-seen", [...state.seenIds]);
+  return best;
+}
+
+
+/* ---------- 8. THE PICK ---------- */
+
+// Show one card, or the short list after enough "Not this" taps
+function showNextResult() {
+  const notice = relaxFiltersIfEmpty();
+  if (getCandidates().length === 0) {
+    showProblem(state.radius < WIDER_SEARCH_RADIUS ? "seen-everything" : "seen-everything-wide");
+  } else if (state.notThisCount >= NOT_THIS_LIMIT) {
+    showList(notice);
+  } else {
+    showPick(notice);
+  }
+}
+
+function showPick(notice) {
+  const [place] = takeBestPlaces(1);
+  showNotice("pick-notice", notice);
+  find("pick-tag").textContent = describeTag(place);
+  setHeadline("pick-name", accentLastWord(place.name));
+  find("pick-reason").textContent = describeReason(place);
+  find("pick-directions").href = directionsLink(place);
+  showScreen("pick");
+}
+
+// "Blue Door Cafe" becomes "Blue Door *Cafe*" (stars mean pink italics)
+function accentLastWord(name) {
+  const words = name.replaceAll("*", "").trim().split(/\s+/);
+  const last = words.pop();
+  return [...words, `*${last}*`].join(" ");
+}
+
+function showList(notice) {
+  const places = takeBestPlaces(LIST_SIZE);
+  setHeadline("list-title", places.length === 1 ? "One *left*" : `Your top *${places.length}*`);
+  showNotice("list-notice", notice);
+  find("place-list").replaceChildren(...places.map(makeListItem));
+  showScreen("list");
+}
+
+function makeListItem(place) {
+  const link = makeElement("a", "option glass");
+  link.href = directionsLink(place);
+  link.target = "_blank";
+  link.rel = "noopener";
+  const words = makeElement("span", "option-words", place.name);
+  words.append(makeElement("small", "", describeTag(place)));
+  link.append(makeIcon("pin"), words);
+  return link;
+}
+
+function showNotice(id, text) {
+  find(id).textContent = text;
+  find(id).hidden = text === "";
+}
+
+function directionsLink(place) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}`;
+}
+
+function describeDistance(metres) {
+  if (metres < 1000) return `${Math.max(10, Math.round(metres / 10) * 10)} m`;
+  return `${(metres / 1000).toFixed(1)} km`;
+}
+
+// Builds: "Cafes · 400 m walk"
+function describeTag(place) {
+  const travel = place.distance < 1000 ? "walk" : "away";
+  return `${place.category.label} · ${describeDistance(place.distance)} ${travel}`;
+}
+
+function describeCloseness(metres) {
+  if (metres < 1000) return "close by";
+  if (metres < 5000) return "a short ride away";
+  return "worth the trip";
+}
+
+// Builds: "Laid-back cafe close by, good for a solo, chill evening."
+function describeReason(place) {
+  const { who, vibe } = state.answers;
+  const suitsVibe = place.category.vibe[vibe] >= 2; // only mention the vibe if it's true
+  const describingWords = [who === "solo" ? "solo" : "", suitsVibe ? vibe : ""].filter(Boolean).join(", ");
+  const occasion = `${describingWords} ${timeOfDayWord()}`.trim();
+  const article = /^[aeiou]/.test(occasion) ? "an" : "a";
+  const company = { solo: "", friends: " with friends", partner: " with your partner", family: " with the family" }[who];
+  return `${place.category.phrase} ${describeCloseness(place.distance)}, good for ${article} ${occasion}${company}.`;
+}
+
+function timeOfDayWord() {
+  const hour = new Date().getHours();
+  if (hour < 5) return "night";
+  if (hour < 12) return "morning";
+  if (hour < 17) return "afternoon";
+  if (hour < 21) return "evening";
+  return "night";
+}
+
+
+/* ---------- 9. NARROWING ("Not this") ---------- */
+
+function resetNarrowing() {
+  state.filters = {};
+  state.notThisCount = 0;
+}
+
+// "Not this": count it, ask the next unanswered question, then pick again
+function notThis() {
+  state.notThisCount += 1;
+  const question = FOLLOW_UPS.find((followUp) => !(followUp.id in state.filters));
+  if (question) {
+    askFollowUp(question);
+  } else {
+    showNextResult(); // every question is already answered
+  }
+}
+
+function askFollowUp(question) {
+  const number = FOLLOW_UPS.indexOf(question) + 1;
+  find("followup-step").textContent = `Narrowing it down · ${number} of ${FOLLOW_UPS.length}`;
+  find("followup-bar").style.width = `${(number / FOLLOW_UPS.length) * 100}%`;
+  setHeadline("followup-question", question.question);
+  showOptions("followup-options", question.options, null, (option) => {
+    state.filters[question.id] = { option, isOn: true };
+    showNextResult();
+  });
+  showScreen("followup");
+}
+
+// "Doesn't matter" and "Anywhere" have no "fits" rule, so they filter nothing
+function activeFilters() {
+  return Object.values(state.filters).filter((filter) => filter.isOn && filter.option.fits);
+}
+
+// If nothing fits, switch off the newest filter until something does.
+// The question still counts as answered, so it won't be asked twice.
+// Returns a message for the user, or "" if nothing had to change.
+function relaxFiltersIfEmpty() {
+  const relaxed = [];
+  while (getCandidates().length === 0 && activeFilters().length > 0) {
+    const newest = activeFilters().at(-1);
+    newest.isOn = false;
+    relaxed.push(`"${newest.option.label}"`);
+  }
+  if (relaxed.length === 0) return "";
+  return `Nothing new matched ${relaxed.join(" and ")}, so we dropped that and kept looking.`;
+}
+
+
+/* ---------- 10. PROBLEMS ---------- */
+
+// Every problem has friendly words and a button that does something useful.
+// "second" is an optional second button.
+const PROBLEMS = {
+  "location-denied": {
+    icon: "lock", title: "We can't see *where* you are",
+    text: "Location is blocked for this site. Tap the icon next to the web address, find Location, and choose Allow. On iPhone, also check Settings > Privacy & Security > Location Services. Then try again.",
+    button: "Try again", action: scan,
+  },
+  "location-unavailable": {
+    icon: "pin", title: "We couldn't *find* you",
+    text: "Check that location is switched on for your device. Being near a window helps too. Then try again.",
+    button: "Try again", action: scan,
+  },
+  "offline": {
+    icon: "offline", title: "You're *offline*",
+    text: "OneTap needs the internet to look up places. Check your Wi-Fi or mobile data, then try again.",
+    button: "Try again", action: scan,
+  },
+  "map-failed": {
+    icon: "hours", title: "The map isn't *answering*",
+    text: "This usually isn't your phone or your internet. OneTap uses free, shared map servers, and none of them answered. It can take a few minutes to clear, sometimes a few hours.",
+    button: "Try again", action: scan,
+  },
+  "nothing-nearby": {
+    icon: "anywhere", title: "Nothing *nearby*",
+    text: "The map doesn't list any suitable places close to you. Let's look further out.",
+    button: "Search wider", action: scanWider,
+    second: "Try again", secondAction: scan,
+  },
+  "nothing-nearby-wide": {
+    icon: "anywhere", title: "*Still* nothing nearby",
+    text: "We searched further out and the map still has no suitable places. Try again when you're somewhere else.",
+    button: "Try again", action: scan,
+    second: "Start over", secondAction: startOver,
+  },
+  "seen-everything": {
+    icon: "flag", title: "That's *everything*",
+    text: "You've seen every match nearby. Look further out, or add more interests.",
+    button: "Search wider", action: scanWider,
+    second: "Change interests", secondAction: askInterests,
+  },
+  "seen-everything-wide": {
+    icon: "flag", title: "That's *everything*",
+    text: "You've seen every match, even further out. Try adding more interests.",
+    button: "Change interests", action: askInterests,
+    second: "Start over", secondAction: startOver,
+  },
+  // Used if something unexpected goes wrong
+  "unknown": {
+    icon: "any", title: "Something went *wrong*",
+    text: "Sorry about that. Trying again usually fixes it.",
+    button: "Try again", action: scan,
+  },
+};
+
+function showProblem(name) {
+  const problem = PROBLEMS[name] ?? PROBLEMS.unknown;
+  if (problem === PROBLEMS.unknown) console.error("Unexpected problem:", name);
+  find("problem-icon").replaceChildren(makeIcon(problem.icon));
+  setHeadline("problem-title", problem.title);
+  find("problem-text").textContent = problem.text;
+  find("problem-button").textContent = problem.button;
+  find("problem-button").onclick = problem.action;
+  find("problem-second-button").hidden = !problem.second;
+  find("problem-second-button").textContent = problem.second ?? "";
+  find("problem-second-button").onclick = problem.secondAction ?? null;
+  showScreen("problem");
+}
+
+function scanWider() {
+  state.radius = WIDER_SEARCH_RADIUS;
+  scan();
+}
+
+
+
+
+/* ---------- 11. POND (decoration) ----------
+   A sheet of pretend water behind the whole app. It is a grid of tiny squares,
+   and each square remembers how high the water is. Many times a second, every
+   square is updated from its four neighbours, and that alone makes waves.   */
+
+// True when the person has asked their device for less movement
+const prefersLessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+const MOST_SQUARES = 130000; // keeps big monitors from working too hard
+const WATER_FADE = 0.984;    // closer to 1 = waves last longer
+const RINGS = {              // screens that show rings, and what they go around
+  welcome: { around: "start-button", sizes: [1.28, 1.62, 2.02, 2.5] },
+  scan:    { around: "radar",        sizes: [0.25, 0.5, 0.75, 1] },
+};
+
+const pond = {
+  canvas: find("pond"),
+  scale: 0.5,      // half resolution: faster, and water is soft anyway
+  width: 0,
+  height: 0,
+  now: null,       // water height of every square
+  before: null,    // the same, one moment earlier
+  scene: null,     // the picture lying under the water (the rings)
+  isMoving: false,
+  lastPaint: 0,
+  repeatTimer: null,
+};
+
+// Called on every screen change
+function updateEffects(name) {
+  drawScene();
+  stopRepeatingRipples();
+  if (name === "scan") startRepeatingRipples("radar", 1100);
+  if (name === "welcome") {
+    startRepeatingRipples("start-button", 3600);
+    startTitle();
+  }
+}
+
+function setUpPond() {
+  const { offsetWidth, offsetHeight } = pond.canvas; // its size on the page
+  pond.scale = Math.min(0.5, Math.sqrt(MOST_SQUARES / (offsetWidth * offsetHeight)));
+  pond.width = Math.round(offsetWidth * pond.scale);
+  pond.height = Math.round(offsetHeight * pond.scale);
+  pond.canvas.width = pond.width;
+  pond.canvas.height = pond.height;
+  pond.now = new Float32Array(pond.width * pond.height);
+  pond.before = new Float32Array(pond.width * pond.height);
+  drawScene();
+}
+
+// The middle of an element. We add up offsets instead of asking for its
+// position on screen, because the screen may still be sliding in.
+function centreOf(id) {
+  const element = find(id);
+  let x = element.offsetWidth / 2;
+  let y = element.offsetHeight / 2 - window.scrollY;
+  for (let box = element; box; box = box.offsetParent) {
+    x += box.offsetLeft;
+    y += box.offsetTop;
+  }
+  return { x, y, size: element.offsetWidth };
+}
+
+// Draw the rings that lie under the water
+function drawScene() {
+  if (!pond.width) return;
+  const paper = document.createElement("canvas");
+  paper.width = pond.width;
+  paper.height = pond.height;
+  const pen = paper.getContext("2d");
+  const rings = RINGS[currentScreen()];
+  if (rings) {
+    const { x, y, size } = centreOf(rings.around);
+    pen.scale(pond.scale, pond.scale);
+    pen.lineWidth = 2.5;
+    rings.sizes.forEach((ringSize, index) => {
+      pen.strokeStyle = `rgba(31, 168, 155, ${0.75 - index * 0.15})`;
+      pen.beginPath();
+      pen.arc(x, y, (size / 2) * ringSize, 0, Math.PI * 2);
+      pen.stroke();
+    });
+  }
+  pond.scene = pen.getImageData(0, 0, pond.width, pond.height);
+  if (!pond.isMoving) pond.canvas.getContext("2d").putImageData(pond.scene, 0, 0);
+}
+
+// Push the water down in a soft round dent, then let it move
+function dropRipple(id, strength = 26) {
+  if (prefersLessMotion.matches || document.hidden) return;
+  const { x, y } = centreOf(id);
+  const centreX = Math.round(x * pond.scale);
+  const centreY = Math.round(y * pond.scale);
+  const reach = 9;
+  for (let row = centreY - reach; row <= centreY + reach; row++) {
+    for (let column = centreX - reach; column <= centreX + reach; column++) {
+      const isInside = row > 0 && column > 0 && row < pond.height - 1 && column < pond.width - 1;
+      const farness = ((row - centreY) ** 2 + (column - centreX) ** 2) / (reach * 3);
+      if (isInside) pond.now[row * pond.width + column] -= strength * Math.exp(-farness);
+    }
+  }
+  if (!pond.isMoving) {
+    pond.isMoving = true;
+    requestAnimationFrame(animatePond);
+  }
+}
+
+function startRepeatingRipples(id, everyMilliseconds) {
+  dropRipple(id);
+  pond.repeatTimer = setInterval(() => dropRipple(id), everyMilliseconds);
+}
+
+function stopRepeatingRipples() {
+  clearInterval(pond.repeatTimer);
+}
+
+// Runs about 60 times a second while there are waves, then stops by itself.
+// The browser also pauses it whenever the page is in the background.
+function animatePond(time) {
+  if (time - pond.lastPaint > 14) {
+    pond.lastPaint = time;
+    moveWater();
+    const highestWave = moveWater(); // twice, so the waves travel faster
+    if (highestWave < 0.06) {
+      calmPond();
+      return;
+    }
+    paintWater();
+  }
+  requestAnimationFrame(animatePond);
+}
+
+function calmPond() {
+  pond.isMoving = false;
+  pond.now.fill(0);
+  pond.before.fill(0);
+  pond.canvas.getContext("2d").putImageData(pond.scene, 0, 0);
+}
+
+// New height = (sum of the four neighbours / 2 - previous height) * fade
+function moveWater() {
+  const { width, height, now, before } = pond;
+  let highest = 0;
+  for (let row = 1; row < height - 1; row++) {
+    for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
+      const neighbours = now[i - 1] + now[i + 1] + now[i - width] + now[i + width];
+      before[i] = (neighbours / 2 - before[i]) * WATER_FADE;
+      const size = Math.abs(before[i]); // dips count as much as peaks
+      if (size > highest) highest = size;
+    }
+  }
+  pond.now = before; // swap: the new heights become "now"
+  pond.before = now;
+  return highest;
+}
+
+// Where the water slopes, look at the scene slightly to the side (so the rings
+// bend), then add a little light or shade
+function paintWater() {
+  const { width, height, now, scene } = pond;
+  const context = pond.canvas.getContext("2d");
+  const picture = context.createImageData(width, height);
+  const from = new Uint32Array(scene.data.buffer); // one number per square
+  const to = new Uint32Array(picture.data.buffer);
+  for (let row = 1; row < height - 1; row++) {
+    for (let i = row * width + 1; i < (row + 1) * width - 1; i++) {
+      const slopeX = now[i - 1] - now[i + 1];
+      const slopeY = now[i - width] - now[i + width];
+      if (Math.abs(slopeX) + Math.abs(slopeY) < 0.02) { // flat water: just copy
+        to[i] = from[i];
+        continue;
+      }
+      const column = Math.min(width - 1, Math.max(0, (i % width) + Math.round(slopeX * 5)));
+      const line = Math.min(height - 1, Math.max(0, row + Math.round(slopeY * 5)));
+      to[i] = from[line * width + column];
+      shadeSquare(picture.data, i * 4, (slopeX + slopeY) * 60);
+    }
+  }
+  context.putImageData(picture, 0, 0);
+}
+
+// Mix in white on the sunny side of a wave, teal on the shady side.
+// Each square is four numbers: red, green, blue and how solid it is (0 to 255).
+function shadeSquare(data, at, light) {
+  const strength = Math.abs(light);
+  const amount = (0.45 * strength) / (strength + 130); // strong waves level off softly
+  const tint = light > 0 ? [255, 255, 255] : [31, 168, 155];
+  const oldSolid = data[at + 3] / 255;
+  const solid = amount + oldSolid * (1 - amount);
+  if (solid === 0) return;
+  for (let colour = 0; colour < 3; colour++) {
+    const old = data[at + colour] * oldSolid * (1 - amount);
+    data[at + colour] = (tint[colour] * amount + old) / solid;
+  }
+  data[at + 3] = solid * 255;
+}
+
+// Ripple first, then move on, so the tap can be seen landing in the water
+async function rippleThen(id, nextStep) {
+  const screen = currentScreen();
+  dropRipple(id, 42);
+  if (!prefersLessMotion.matches) await wait(260);
+  if (currentScreen() === screen) nextStep(); // ignore an accidental double tap
+}
+
+
+/* ---------- 12. 3D TITLE (decoration) ----------
+   Each letter is a stack of copies, each one slightly further back.
+   Seen from an angle, the stack looks like one solid block.            */
+
+const LETTER_LAYERS = 18;
+const MOST_TURN = 32; // degrees
+const title = { letters: [], pointer: null, lastTouch: 0, isRunning: false };
+
+function buildTitle() {
+  const letters = [..."OneTap"].map((character, index) => {
+    const letter = makeElement("span", index < 3 ? "letter" : "letter letter-italic");
+    letter.setAttribute("aria-hidden", "true"); // the h1 already has a readable label
+    for (let layer = LETTER_LAYERS - 1; layer >= 0; layer--) {
+      const copy = makeElement("span", layer === 0 ? "face" : "side", character);
+      copy.style.transform = `translateZ(${-layer * 1.2}px)`;
+      letter.append(copy);
+    }
+    return letter;
+  });
+  find("title").replaceChildren(...letters);
+  title.letters = letters.map((element) => ({ element, turnX: 0, turnY: 0 }));
+}
+
+function followPointer(event) {
+  title.pointer = { x: event.clientX, y: event.clientY };
+  title.lastTouch = performance.now();
+}
+
+function startTitle() {
+  if (title.isRunning) return;
+  title.isRunning = true;
+  requestAnimationFrame(animateTitle);
+}
+
+// Stops as soon as you leave the welcome screen
+function animateTitle(time) {
+  if (currentScreen() !== "welcome" || prefersLessMotion.matches) {
+    title.isRunning = false;
+    return;
+  }
+  const isIdle = !title.pointer || time - title.lastTouch > 2500;
+  title.letters.forEach((letter, index) => {
+    const goal = isIdle ? idleTurn(time, index) : turnToward(letter.element, title.pointer);
+    letter.turnX += (goal.x - letter.turnX) * 0.09; // move only part of the way: smooth
+    letter.turnY += (goal.y - letter.turnY) * 0.09;
+    letter.element.style.transform = `rotateX(${letter.turnX}deg) rotateY(${letter.turnY}deg)`;
+  });
+  requestAnimationFrame(animateTitle);
+}
+
+// A slow sway, each letter slightly behind the one before
+function idleTurn(time, index) {
+  const beat = time / 1100 - index * 0.35;
+  return { x: 12 + Math.cos(beat) * 6, y: Math.sin(beat) * 22 };
+}
+
+function turnToward(element, pointer) {
+  const { x, y } = { x: element.offsetLeft + element.offsetWidth / 2, y: element.offsetTop + element.offsetHeight / 2 };
+  const line = find("title").getBoundingClientRect();
+  const limit = (degrees) => Math.max(-MOST_TURN, Math.min(MOST_TURN, degrees));
+  return {
+    x: limit(-(pointer.y - line.top - y) * 0.12),
+    y: limit((pointer.x - line.left - x) * 0.18),
+  };
+}
+
+
+/* ---------- 13. START ---------- */
+
+function startOver() {
+  resetNarrowing();
+  state.radius = SEARCH_RADIUS;
+  showScreen("welcome");
+}
+
+// Connect each button to the function it should run
+function connectButtons() {
+  find("back-button").addEventListener("click", goBack);
+  find("start-button").addEventListener("click", () => rippleThen("start-button", askAge));
+  connectAgeButton("age-minus", -1);
+  connectAgeButton("age-plus", 1);
+  find("age-form").addEventListener("submit", submitAge);
+  find("who-button").addEventListener("click", askVibe);
+  find("vibe-button").addEventListener("click", askLocation);
+  find("location-button").addEventListener("click", scan);
+  find("scan-button").addEventListener("click", askInterests);
+  find("find-button").addEventListener("click", () => rippleThen("find-button", submitInterests));
+  find("not-this-button").addEventListener("click", notThis);
+  find("none-button").addEventListener("click", notThis);
+  find("restart-button").addEventListener("click", startOver);
+}
+
+function connectEffects() {
+  window.addEventListener("pointermove", followPointer);
+  window.addEventListener("pointerdown", followPointer);
+  window.addEventListener("resize", setUpPond);
+  window.addEventListener("scroll", drawScene, { passive: true });
+  // The bending glass works only in Chrome, Edge and other Chromium browsers
+  if (window.chrome || navigator.userAgentData) document.documentElement.classList.add("can-bend");
+}
+
+connectButtons();
+connectEffects();
+buildTitle();
+setUpPond();
+showScreen("welcome");

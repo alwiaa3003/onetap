@@ -31,20 +31,6 @@ Your location does have to go somewhere, though, or there'd be nothing to search
 - **Google Maps** opens when you tap **Take me there**, with the place you picked. On a computer, it also gets your starting point.
 - **Google Fonts** supplies the fonts.
 
-## Run it on your own computer
-
-It's plain HTML, CSS and JavaScript, so there's nothing to build. You just need [Python](https://www.python.org/downloads/) to serve the files, because browsers can block location if you open `index.html` by double-clicking it.
-
-Open a terminal in the project folder and run:
-
-```
-python -m http.server 8000
-```
-
-On a Mac, type `python3` instead. Then go to <http://localhost:8000>. Press Ctrl + C in the terminal when you're done.
-
-This is only for your computer. Phones won't share their location with a local address like that, so use the live link there.
-
 ## Make it your own
 
 Nearly everything you'd want to change is in `config.js`, and the comments explain each setting.
@@ -111,3 +97,19 @@ Whenever you commit a change, the site updates by itself. If you still see the o
 ## Thanks
 
 All the places come from [OpenStreetMap](https://www.openstreetmap.org/copyright) and the volunteers who keep it going. Map data © OpenStreetMap contributors.
+
+## For developers: run it on your own computer
+
+You don't need any of this to use OneTap. The [live link](https://alwiaa3003.github.io/onetap/) is all you need. This is only for trying out changes to the code before you put them online.
+
+It's plain HTML, CSS and JavaScript, so there's nothing to build. The website itself doesn't use [Python](https://www.python.org/downloads/), but it's an easy way to open the files properly. Browsers can block location if you just double-click `index.html`.
+
+Open a terminal in the project folder and run:
+
+```
+python -m http.server 8000
+```
+
+On a Mac, type `python3` instead. Then go to <http://localhost:8000>, which is a private copy that only your computer can see. Press Ctrl + C in the terminal when you're done.
+
+Phones won't share their location with a local address like that, so use the live link there.

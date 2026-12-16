@@ -258,14 +258,16 @@ const LIST_SIZE = 3;
 const SEARCH_RADIUS = 3000;        // metres around you
 const WIDER_SEARCH_RADIUS = 10000; // used only by the "Search wider" button
 const LOCATION_TIMEOUT = 15000;    // milliseconds (15000 = 15 seconds)
-const MAP_TIMEOUT = 20000;         // how long to wait for each map server
-const LAST_MAP_TIMEOUT = 45000;    // wait longer for the last one: there is nobody left to ask
-const RETRY_PAUSE = 4000;          // if they all fail, pause this long and ask them all again...
-const RETRY_ONLY_WITHIN = 60000;   // ...but only if this much time hasn't already gone by
-const SHORTEST_SCAN = 2200;        // keep the ripples on screen at least this long
+const MAP_GIVE_UP = 60000;         // stop looking if no map server has answered by now
+const HEAD_START = 300;            // gap between asking one map server and asking the next
+const RETRY_PAUSE = 3000;          // pause before re-asking a server that failed
+const SLOW_MESSAGE_AFTER = 7000;   // when to show the "still looking" message
+const SHORTEST_SCAN = 1500;        // keep the ripples on screen at least this long
 const CACHE_DISTANCE = 300;        // reuse the last scan if you moved less than this (metres)
 
-/* Free map servers. If the first one fails, the next one is tried.      */
+/* Free map servers. All of them are asked, and the first good answer wins.
+   That means each of them may receive the location. Delete a line to
+   stop using that server.                                               */
 const MAP_SERVERS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",

@@ -101,10 +101,10 @@ Every nearby place gets points for matching the vibe and the company, for suitin
 
 ## Good to know
 
-- **Privacy:** your answers stay in your browser. Your location is sent to a public OpenStreetMap search service so it can find places. The fonts load from Google Fonts. OneTap has no server and no tracking.
+- **Privacy:** your answers stay in your browser. Your location is sent to the public OpenStreetMap search services listed under `MAP_SERVERS` in `config.js`, so they can find places. If you allowed location on an earlier visit, this happens as soon as you tap Start, to save you waiting. The fonts load from Google Fonts. OneTap has no server and no tracking.
 - **Opening hours aren't checked,** so look before you travel.
 - **Distances are straight lines.** The real walk is usually a bit longer.
-- **The map servers are free and shared.** When they're busy, OneTap tries backups, waits longer for the last one, and goes round once more if they all fail. That can take a minute or two. If you see "The map isn't answering", try again later. It can occasionally last a few hours.
+- **The map servers are free and shared.** OneTap asks all of them together and uses the first good answer. A scan can take anywhere from a few seconds to a minute, depending on how busy they are. If you see "The map isn't answering", try again later. It can occasionally last a few hours.
 - **The map is made by volunteers,** so some places may be missing or closed. Anyone can fix them at [openstreetmap.org](https://www.openstreetmap.org).
 - **The bending glass effect** only shows in Chrome, Edge and similar browsers. Others show plain frosted glass.
 

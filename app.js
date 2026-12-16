@@ -267,21 +267,40 @@ function distanceBetween(a, b) {
 
 const MAX_DOTS = 18; // dots drawn on the radar, however many places there are
 
-// The whole scan: find you, find places, then show how many there are.
+// The scan you see: show the radar, wait for the places, then show the count
 async function scan() {
   prepareScanScreen();
-  setScanMessage("Finding where you are. If your browser asks, tap Allow.");
   try {
     const shortWait = wait(SHORTEST_SCAN); // so the radar doesn't just flash by
-    state.position = await getPosition();
-    setScanMessage("Looking for good places around you...");
-    const rawPlaces = await getPlaces(state.position, state.radius);
+    const { position, rawPlaces } = await findPlaces();
+    state.position = position;
     state.places = preparePlaces(rawPlaces);
     await shortWait;
     showFound();
   } catch (error) {
     showProblem(error.message);
   }
+}
+
+// Start looking for places, or join the search that is already running
+let searchInProgress = null;
+function findPlaces() {
+  searchInProgress ??= lookForPlaces().finally(() => { searchInProgress = null; });
+  return searchInProgress;
+}
+
+async function lookForPlaces() {
+  setScanMessage("Finding where you are. If your browser asks, tap Allow.");
+  const position = await getPosition();
+  setScanMessage("Looking for good places around you...");
+  return { position, rawPlaces: await getPlaces(position, state.radius) };
+}
+
+// The map can be slow. If you allowed location on an earlier visit, start
+// looking right away, so the search runs while you answer the questions.
+async function startLookingEarly() {
+  if (!(await isLocationAllowed())) return;
+  findPlaces().catch(() => {}); // if it fails, scan() tries again and explains
 }
 
 function prepareScanScreen() {
@@ -312,43 +331,60 @@ async function getPlaces(position, radius) {
   return places;
 }
 
-// Ask every map server. If none of them answers, pause and ask them all once more.
+// Ask all the map servers at nearly the same time and use the first good answer.
+// It is like phoning four shops at once instead of waiting on hold with one.
 async function fetchPlaces(position, radius) {
-  const startTime = Date.now();
-  const firstTry = await tryAllServers(position, radius);
-  if (firstTry) return firstTry;
-
-  // Don't start a second round if you have already been waiting a long time
-  if (Date.now() - startTime < RETRY_ONLY_WITHIN) {
-    setScanMessage("The map servers are busy. Trying once more...");
-    await wait(RETRY_PAUSE);
-    const secondTry = await tryAllServers(position, radius);
-    if (secondTry) return secondTry;
+  if (!navigator.onLine) throw new Error("offline");
+  const query = buildQuery(position, radius);
+  const stop = new AbortController(); // a switch that cancels every request
+  const slowTimer = setTimeout(
+    () => setScanMessage("Still looking. The free map servers are busy right now..."),
+    SLOW_MESSAGE_AFTER,
+  );
+  const calls = serversBestFirst().map(
+    (server, index) => keepAsking(server, query, index * HEAD_START, stop.signal),
+  );
+  try {
+    const winner = await Promise.race([...calls, giveUpLater()]);
+    saveToBrowser(localStorage, "onetap-server", winner.server);
+    return winner.places;
+  } finally {
+    clearTimeout(slowTimer);
+    stop.abort(); // we have an answer (or gave up), so cancel the others
   }
-  throw new Error("map-failed");
 }
 
-// Try each server in turn until one gives a proper answer.
-// Gives back null if none of them did.
-async function tryAllServers(position, radius) {
-  for (const server of MAP_SERVERS) {
-    if (!navigator.onLine) throw new Error("offline");
-    const isLast = server === MAP_SERVERS.at(-1);
-    const patience = isLast ? LAST_MAP_TIMEOUT : MAP_TIMEOUT;
+// The server that answered last time goes first
+function serversBestFirst() {
+  const lastWinner = loadFromBrowser(localStorage, "onetap-server", null);
+  const others = MAP_SERVERS.filter((server) => server !== lastWinner);
+  return MAP_SERVERS.includes(lastWinner) ? [lastWinner, ...others] : others;
+}
+
+// Ask one server again and again until it answers or we are told to stop.
+// The pause in between keeps us from pestering a server that is struggling.
+async function keepAsking(server, query, headStart, stopSignal) {
+  await wait(headStart);
+  while (!stopSignal.aborted) {
     try {
-      return await askMapServer(server, buildQuery(position, radius, patience), patience);
+      return { server, places: await askMapServer(server, query, stopSignal) };
     } catch (error) {
-      console.warn("Map server failed:", server, error.message);
-      if (!isLast) setScanMessage("That map was busy. Trying a backup. This can take a minute...");
+      if (!stopSignal.aborted) console.warn("Map server failed:", server, error.message);
     }
+    await wait(RETRY_PAUSE);
   }
-  return null;
+  return null; // another server already won, so nobody is waiting for this
+}
+
+async function giveUpLater() {
+  await wait(MAP_GIVE_UP);
+  throw new Error(navigator.onLine ? "map-failed" : "offline");
 }
 
 // Write one question, in the map's own language, covering every category.
 // nwr = points, outlines and groups. around = within this many metres of you.
 // ["name"] skips places with no name.
-function buildQuery(position, radius, patience) {
+function buildQuery(position, radius) {
   const valuesByKey = {}; // ends up like { amenity: ["cafe", "bar"], shop: ["books"] }
   CATEGORIES.flatMap((category) => category.tags).forEach((tag) => {
     valuesByKey[tag.key] ??= [];
@@ -358,15 +394,15 @@ function buildQuery(position, radius, patience) {
   const lines = Object.entries(valuesByKey).map(
     ([key, values]) => `nwr["${key}"~"^(${values.join("|")})$"]["name"]${area};`,
   );
-  const seconds = Math.round(patience / 1000); // the server should give up when we do
+  const seconds = Math.round(MAP_GIVE_UP / 1000); // the server should give up when we do
   return `[out:json][timeout:${seconds}];(${lines.join("")});out center;`;
 }
 
-async function askMapServer(server, query, patience) {
+async function askMapServer(server, query, stopSignal) {
   const response = await fetch(server, {
     method: "POST",
     body: new URLSearchParams({ data: query }),
-    signal: AbortSignal.timeout(patience), // give up if it takes too long
+    signal: stopSignal, // lets us cancel it
   });
   if (!response.ok) throw new Error("status " + response.status);
   const result = await response.json(); // fails if we were sent an error page
@@ -1094,7 +1130,10 @@ function startOver() {
 // Connect each button to the function it should run
 function connectButtons() {
   find("back-button").addEventListener("click", goBack);
-  find("start-button").addEventListener("click", () => rippleThen("start-button", askAge));
+  find("start-button").addEventListener("click", () => {
+    startLookingEarly();
+    rippleThen("start-button", askAge);
+  });
   connectAgeButton("age-minus", -1);
   connectAgeButton("age-plus", 1);
   find("age-form").addEventListener("submit", submitAge);

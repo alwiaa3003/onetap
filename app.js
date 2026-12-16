@@ -3,8 +3,8 @@
    Read it from top to bottom. It follows the same order as the app:
      1. Memory        what the app remembers
      2. Screens       showing one screen at a time
-     3. Questions     age, who, vibe
-     4. Location      asking the phone where you are
+     3. Location      asking the phone where you are
+     4. Questions     age, who, vibe
      5. Places        asking OpenStreetMap what is nearby
      6. Interests     the chips you can tap
      7. Scoring       choosing the best place
@@ -148,7 +148,94 @@ function showOptions(boxId, options, selectedValue, onChoose) {
 }
 
 
-/* ---------- 3. QUESTIONS ---------- */
+/* ---------- 3. LOCATION ---------- */
+
+// Start was tapped. Location comes before the questions, because the map can be
+// slow: this way the search runs while you answer.
+async function start() {
+  const isShared = recentPosition() !== null || await isLocationAllowed();
+  if (isShared) startLookingEarly();
+  rippleThen("start-button", isShared ? askAge : explainLocation);
+}
+
+async function isLocationAllowed() {
+  try {
+    const permission = await navigator.permissions.query({ name: "geolocation" });
+    return permission.state === "granted";
+  } catch {
+    return false; // some browsers can't tell us, so just explain
+  }
+}
+
+// Say why we need the location before the browser shows its own "Allow?" box
+function explainLocation() {
+  find("location-button").textContent = "Share my location";
+  showScreen("location");
+}
+
+// Runs when you tap "Share my location"
+async function shareLocation() {
+  find("location-button").textContent = "Finding you...";
+  let problem = null;
+  try {
+    await getPosition();
+  } catch (error) {
+    problem = error.message;
+  }
+  if (currentScreen() !== "location") return; // ignore an accidental double tap
+  if (problem) {
+    showProblem(problem, () => { explainLocation(); shareLocation(); });
+    return;
+  }
+  startLookingEarly();
+  askAge();
+}
+
+// Remember where you are for a few minutes, so the browser isn't asked twice
+let lastPosition = null; // { position, time }
+
+function recentPosition() {
+  const isRecent = lastPosition && Date.now() - lastPosition.time < LOCATION_KEEP;
+  return isRecent ? lastPosition.position : null;
+}
+
+async function getPosition() {
+  const recent = recentPosition();
+  if (recent) return recent;
+  const position = await askBrowserForPosition();
+  lastPosition = { position, time: Date.now() };
+  return position;
+}
+
+// A Promise means "I'll have the answer in a moment", and "await" waits for it
+function askBrowserForPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("location-unavailable"));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (result) => resolve({ lat: result.coords.latitude, lon: result.coords.longitude }),
+      (error) => reject(new Error(error.code === 1 ? "location-denied" : "location-unavailable")),
+      { timeout: LOCATION_TIMEOUT, maximumAge: 60000 },
+    );
+  });
+}
+
+// Distance in metres between two points, as the crow flies.
+// This is a well-known recipe called the "haversine formula".
+function distanceBetween(a, b) {
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  const earthRadius = 6371000;
+  const latGap = toRadians(b.lat - a.lat);
+  const lonGap = toRadians(b.lon - a.lon);
+  const h = Math.sin(latGap / 2) ** 2
+    + Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(lonGap / 2) ** 2;
+  return 2 * earthRadius * Math.asin(Math.sqrt(h));
+}
+
+
+/* ---------- 4. QUESTIONS ---------- */
 
 function askAge() {
   find("age-input").value = state.answers.age ?? DEFAULT_AGE; // remembered from last time
@@ -217,52 +304,6 @@ function askWithCards(name, options) {
 }
 
 
-/* ---------- 4. LOCATION ---------- */
-
-// Ask the browser where we are. The browser shows its own "Allow?" box.
-// A Promise means "I'll have the answer in a moment", and "await" waits for it.
-function getPosition() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("location-unavailable"));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (result) => resolve({ lat: result.coords.latitude, lon: result.coords.longitude }),
-      (error) => reject(new Error(error.code === 1 ? "location-denied" : "location-unavailable")),
-      { timeout: LOCATION_TIMEOUT, maximumAge: 60000 },
-    );
-  });
-}
-
-// Explain why we need the location first, unless you already said yes before
-async function askLocation() {
-  if (await isLocationAllowed()) scan();
-  else showScreen("location");
-}
-
-async function isLocationAllowed() {
-  try {
-    const permission = await navigator.permissions.query({ name: "geolocation" });
-    return permission.state === "granted";
-  } catch {
-    return false; // some browsers can't tell us, so just explain
-  }
-}
-
-// Distance in metres between two points, as the crow flies.
-// This is a well-known recipe called the "haversine formula".
-function distanceBetween(a, b) {
-  const toRadians = (degrees) => (degrees * Math.PI) / 180;
-  const earthRadius = 6371000;
-  const latGap = toRadians(b.lat - a.lat);
-  const lonGap = toRadians(b.lon - a.lon);
-  const h = Math.sin(latGap / 2) ** 2
-    + Math.cos(toRadians(a.lat)) * Math.cos(toRadians(b.lat)) * Math.sin(lonGap / 2) ** 2;
-  return 2 * earthRadius * Math.asin(Math.sqrt(h));
-}
-
-
 /* ---------- 5. PLACES ---------- */
 
 const MAX_DOTS = 18; // dots drawn on the radar, however many places there are
@@ -296,10 +337,8 @@ async function lookForPlaces() {
   return { position, rawPlaces: await getPlaces(position, state.radius) };
 }
 
-// The map can be slow. If you allowed location on an earlier visit, start
-// looking right away, so the search runs while you answer the questions.
-async function startLookingEarly() {
-  if (!(await isLocationAllowed())) return;
+// Look for places quietly while you answer the questions
+function startLookingEarly() {
   findPlaces().catch(() => {}); // if it fails, scan() tries again and explains
 }
 
@@ -824,14 +863,15 @@ const PROBLEMS = {
   },
 };
 
-function showProblem(name) {
+// tryAgain is only needed when the main button should do something different
+function showProblem(name, tryAgain = null) {
   const problem = PROBLEMS[name] ?? PROBLEMS.unknown;
   if (problem === PROBLEMS.unknown) console.error("Unexpected problem:", name);
   find("problem-icon").replaceChildren(makeIcon(problem.icon));
   setHeadline("problem-title", problem.title);
   find("problem-text").textContent = problem.text;
   find("problem-button").textContent = problem.button;
-  find("problem-button").onclick = problem.action;
+  find("problem-button").onclick = tryAgain ?? problem.action;
   find("problem-second-button").hidden = !problem.second;
   find("problem-second-button").textContent = problem.second ?? "";
   find("problem-second-button").onclick = problem.secondAction ?? null;
@@ -1130,16 +1170,13 @@ function startOver() {
 // Connect each button to the function it should run
 function connectButtons() {
   find("back-button").addEventListener("click", goBack);
-  find("start-button").addEventListener("click", () => {
-    startLookingEarly();
-    rippleThen("start-button", askAge);
-  });
+  find("start-button").addEventListener("click", start);
+  find("location-button").addEventListener("click", shareLocation);
   connectAgeButton("age-minus", -1);
   connectAgeButton("age-plus", 1);
   find("age-form").addEventListener("submit", submitAge);
   find("who-button").addEventListener("click", askVibe);
-  find("vibe-button").addEventListener("click", askLocation);
-  find("location-button").addEventListener("click", scan);
+  find("vibe-button").addEventListener("click", scan);
   find("scan-button").addEventListener("click", askInterests);
   find("find-button").addEventListener("click", () => rippleThen("find-button", submitInterests));
   find("not-this-button").addEventListener("click", notThis);

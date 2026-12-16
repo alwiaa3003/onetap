@@ -93,7 +93,16 @@
       <p class="pill glass">Takes 30 seconds. Answers stay on your phone.</p>
     </section>
 
-    <!-- 2. QUESTION 1: AGE -->
+    <!-- 2. WHY WE NEED YOUR LOCATION -->
+    <section class="screen" id="screen-location" hidden>
+      <div class="badge glass"><svg class="icon" aria-hidden="true"><use href="#icon-pin"/></svg></div>
+      <h2 tabindex="-1">Can we look <em>around?</em></h2>
+      <p>OneTap needs your location to find places near you. Your browser will ask you to allow it. We'll start looking while you answer the questions.</p>
+      <p class="small">It goes to free OpenStreetMap search services, only to look up places. OneTap has no server and doesn't track you.</p>
+      <div class="actions"><button class="button" id="location-button" type="button">Share my location</button></div>
+    </section>
+
+    <!-- 3. QUESTION 1: AGE -->
     <section class="screen" id="screen-age" hidden>
       <h2 tabindex="-1">How <em>old</em> are you?</h2>
       <form id="age-form" novalidate>
@@ -108,30 +117,21 @@
       </form>
     </section>
 
-    <!-- 3. QUESTION 2: WHO (the cards are added by app.js) -->
+    <!-- 4. QUESTION 2: WHO (the cards are added by app.js) -->
     <section class="screen" id="screen-who" hidden>
       <h2 tabindex="-1">Who's coming <em>along?</em></h2>
       <div class="options options-grid" id="who-options"></div>
       <div class="actions"><button class="button" id="who-button" type="button">Continue</button></div>
     </section>
 
-    <!-- 4. QUESTION 3: VIBE (the cards are added by app.js) -->
+    <!-- 5. QUESTION 3: VIBE (the cards are added by app.js) -->
     <section class="screen" id="screen-vibe" hidden>
       <h2 tabindex="-1">What's the <em>vibe</em> right now?</h2>
       <div class="options options-grid" id="vibe-options"></div>
       <div class="actions"><button class="button" id="vibe-button" type="button">Scan around me</button></div>
     </section>
 
-    <!-- 5a. WHY WE NEED YOUR LOCATION -->
-    <section class="screen" id="screen-location" hidden>
-      <div class="badge glass"><svg class="icon" aria-hidden="true"><use href="#icon-pin"/></svg></div>
-      <h2 tabindex="-1">Can we look <em>around?</em></h2>
-      <p>OneTap needs your location to find places near you. Your browser will ask you to allow it.</p>
-      <p class="small">It goes to free OpenStreetMap search services, only to look up places. OneTap has no server and doesn't track you.</p>
-      <div class="actions"><button class="button" id="location-button" type="button">Share my location</button></div>
-    </section>
-
-    <!-- 5b. SCANNING (app.js adds a dot for each place it finds) -->
+    <!-- 6. SCANNING (app.js adds a dot for each place it finds) -->
     <section class="screen" id="screen-scan" hidden>
       <h2 tabindex="-1">Looking <em>around</em> you</h2>
       <div class="radar" id="radar" aria-hidden="true"></div>
@@ -142,7 +142,7 @@
       <div class="actions"><button class="button" id="scan-button" type="button" hidden>See what's here</button></div>
     </section>
 
-    <!-- 6. INTERESTS (the chips are added by app.js) -->
+    <!-- 7. INTERESTS (the chips are added by app.js) -->
     <section class="screen" id="screen-interests" hidden>
       <h2 tabindex="-1">What sounds <em>good?</em></h2>
       <p class="note glass" id="interest-note" role="status"></p>
@@ -150,7 +150,7 @@
       <div class="actions actions-sticky"><button class="button" id="find-button" type="button">Find my one thing</button></div>
     </section>
 
-    <!-- 7. THE ONE SUGGESTION (filled in by app.js) -->
+    <!-- 8. THE ONE SUGGESTION (filled in by app.js) -->
     <section class="screen" id="screen-pick" hidden>
       <p class="note glass" id="pick-notice" role="status" hidden></p>
       <article class="card glass">
@@ -175,7 +175,7 @@
       </div>
     </section>
 
-    <!-- 8. "NOT THIS" QUESTION (filled in by app.js) -->
+    <!-- 9. "NOT THIS" QUESTION (filled in by app.js) -->
     <section class="screen" id="screen-followup" hidden>
       <p class="step" id="followup-step"></p>
       <div class="progress" aria-hidden="true"><span id="followup-bar"></span></div>
@@ -184,7 +184,7 @@
       <div class="options" id="followup-options"></div>
     </section>
 
-    <!-- 9. THE TOP 3 LIST (filled in by app.js) -->
+    <!-- 10. THE TOP 3 LIST (filled in by app.js) -->
     <section class="screen" id="screen-list" hidden>
       <h2 tabindex="-1" id="list-title"></h2>
       <p class="note glass" id="list-notice" role="status" hidden></p>

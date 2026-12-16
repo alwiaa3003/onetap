@@ -1,58 +1,65 @@
 # OneTap
 
-Two quick questions, one tap, one good thing to do near you.
+**Try it here: https://alwiaa3003.github.io/onetap/**
 
-OneTap is a small website made of plain HTML, CSS and JavaScript. There is nothing to install and no account or key to set up.
+You're free, you want to go out, and you've spent half an hour scrolling through maps without picking anything. OneTap picks for you.
 
-| File | What it does |
+Tell it your age and who's coming along, and it finds what's around you and suggests one place. Not feeling it? Tap **Not this** and it'll ask something quick, like indoor or outdoor, then try again. After three of those it gives up guessing and shows you its top three.
+
+If you'd rather decide for yourself, there's a full list of everything it found, nearest first. You can search it by name or stick to one kind of place, like cafes or parks.
+
+It works best on your phone.
+
+## A few honest warnings
+
+**Scans can be slow.** OneTap runs on free map servers that lots of people share. Sometimes a scan takes a few seconds, sometimes close to a minute. If you get "The map isn't answering", give it a while and try again.
+
+**Laptops are bad at knowing where they are.** Most don't have GPS, so they guess, and the guess can be kilometres off. If OneTap shows the wrong area, tap **Wrong area? Type yours** and tell it where you are.
+
+**Distances are rough.** OneTap measures a straight line and adds some extra because roads bend. Tap **Take me there** and Google Maps will give you the real number.
+
+**Check that it's open.** OneTap doesn't know opening hours. The map is also made by volunteers, so now and then a place will have closed or be missing. If you spot one, you can [fix it yourself](https://www.openstreetmap.org/fixthemap).
+
+## What happens to your data
+
+There's no account, no tracking and no OneTap server. Your answers stay in your browser.
+
+Your location does have to go somewhere, though, or there'd be nothing to search. Here's who gets what:
+
+- **Free OpenStreetMap search servers** get your location so they can look up places. This happens as soon as you share it, while you're still answering the questions. If you've allowed location before, it happens when you tap Start. The servers are listed under `MAP_SERVERS` in `config.js`.
+- **[Photon](https://photon.komoot.io)** gets the words you type if you enter your area by hand.
+- **Google Maps** opens when you tap **Take me there**, with the place you picked. On a computer, it also gets your starting point.
+- **Google Fonts** supplies the fonts.
+
+## Run it on your own computer
+
+It's plain HTML, CSS and JavaScript, so there's nothing to build. You just need [Python](https://www.python.org/downloads/) to serve the files, because browsers can block location if you open `index.html` by double-clicking it.
+
+Open a terminal in the project folder and run:
+
+```
+python -m http.server 8000
+```
+
+On a Mac, type `python3` instead. Then go to <http://localhost:8000>. Press Ctrl + C in the terminal when you're done.
+
+This is only for your computer. Phones won't share their location with a local address like that, so use the live link there.
+
+## Make it your own
+
+Nearly everything you'd want to change is in `config.js`, and the comments explain each setting.
+
+| File | What's in it |
 | --- | --- |
-| `index.html` | The words and buttons on every screen |
+| `config.js` | Age limits, categories, search distance and scoring |
+| `index.html` | The words and buttons on each screen |
 | `style.css` | Colours, sizes and animations |
-| `config.js` | **The settings: age limits, categories, questions, search distance** |
-| `app.js` | The code that makes it work |
-| `icon.png` | The icon shown on a phone's home screen |
+| `app.js` | The code that runs it all |
+| `icon.png` | The icon you get if you add it to your home screen |
 
-## Run it on your computer
+### Age limits
 
-Double-clicking `index.html` isn't reliable, because browsers may block location for files opened that way. Use a small local server instead.
-
-1. Install [Python](https://www.python.org/downloads/) if you don't have it. On Windows, tick "Add Python to PATH" during setup.
-2. Open a terminal **in the OneTap folder**. On Windows, open the folder in File Explorer, right-click an empty area and choose "Open in Terminal".
-3. Type this and press Enter:
-
-   ```
-   python -m http.server 8000
-   ```
-
-   On a Mac, type `python3` instead of `python`.
-4. Open <http://localhost:8000> in your browser.
-5. To stop the server, click the terminal and press Ctrl + C.
-
-**See it phone-sized:** in Chrome, press F12, then Ctrl + Shift + M (Cmd + Shift + M on a Mac).
-
-**On a real phone:** put it on GitHub Pages first (next section). Phones only share location with secure `https://` sites, and the local server isn't one.
-
-## Put it online with GitHub Pages
-
-This is free and gives you a secure link that works on your phone.
-
-1. Create an account at [github.com](https://github.com) and sign in.
-2. Click **+** at the top right, then **New repository**.
-3. Name it `onetap`, choose **Public**, and click **Create repository**.
-4. On the next page, click **uploading an existing file**.
-5. Drag in `index.html`, `style.css`, `app.js`, `config.js`, `icon.png` and `README.md`. Drag the files themselves, not the folder around them.
-6. Click **Commit changes**.
-7. Open **Settings** (in the row of tabs at the top), then **Pages** in the left menu.
-8. Under **Branch**, choose `main` and `/ (root)`, then click **Save**.
-9. Wait a minute or two and refresh the page. Your link appears at the top, like `https://your-username.github.io/onetap/`.
-
-**To update it later:** choose **Add file > Upload files** in your repository, drag in the changed files and commit. The site updates within a few minutes. If you still see the old version, refresh the page.
-
-**To add it to your home screen:** open the link on your phone. On iPhone, use Safari's Share button, then **Add to Home Screen**. On Android, use Chrome's menu, then **Add to Home screen**.
-
-## Change the age limits
-
-Open `config.js` and find `AGE_RULES` near the top:
+Look for `AGE_RULES` near the top of `config.js`:
 
 ```js
 const AGE_RULES = {
@@ -62,23 +69,15 @@ const AGE_RULES = {
 };
 ```
 
-To make bars 18+, change `21` to `18` and save. The note on the age screen and the tags on the chips update themselves.
+`alcohol` covers places like bars, pubs and nightclubs. `adult` covers things like arcades, gaming lounges and casinos. Both are hidden when someone picks Family, whatever their age.
 
-- `alcohol` covers bars, pubs, nightclubs and wine shops.
-- `adult` covers casinos, gaming lounges, arcades and adult venues.
-- `hideForFamily: true` hides those places whenever "Family" is chosen, whatever the age.
+Want bars at 18? Change the `21` to `18` and save. The labels in the app update by themselves.
 
-> **Please note:** the age is self-reported. OneTap doesn't check it, so it isn't real age verification. Legal drinking ages also vary by country and state, so set the limits to match where your users are.
+OneTap takes people's word for their age, so please don't treat this as real age verification. Drinking ages also change from place to place, so set the limits to match yours.
 
-## Change the categories
+### Categories
 
-Each category is one block in the `CATEGORIES` list in `config.js`. The comment above the list explains every line.
-
-- **Rename one:** change its `label`.
-- **Remove one:** delete its whole block, from `{` to `},`.
-- **Add one:** copy a block, paste it below another, and change the details. Every block needs its own `id`.
-
-Wine shops and casinos have age rules but no category yet, so they don't appear. This block would add casinos for adults:
+Each kind of place is one block in the `CATEGORIES` list. Change its `label` to rename it, or delete the whole block to remove it. To add a new one, copy a block, give it its own `id` and edit the rest. For example, this adds casinos:
 
 ```js
   {
@@ -90,24 +89,25 @@ Wine shops and casinos have age rules but no category yet, so they don't appear.
   },
 ```
 
-The [OpenStreetMap wiki](https://wiki.openstreetmap.org/wiki/Map_features) lists all the tags you can use.
+The `tags` come from OpenStreetMap, and [its wiki](https://wiki.openstreetmap.org/wiki/Map_features) lists them all.
 
-**If the page stops working after an edit,** you most likely lost a comma, bracket or quote mark. Press F12 and open the **Console** tab to see the line number.
+If the page breaks after an edit, it's almost always a missing comma, bracket or quote mark. Press F12 and check the **Console** tab, which tells you the line.
 
-## How it picks a place
+### How it chooses
 
-Every nearby place gets points for suiting who you're with, for suiting the time of day, for being close, and a little for luck. The highest score wins. You can change how much each one counts in `SCORE_WEIGHTS` in `config.js`.
+Each place scores points for suiting your company and the time of day, and for being close. There's a good dose of luck in there too, so you don't get the same kind of place every time. If you want to change the balance, look at `SCORE_WEIGHTS` in `config.js`.
 
-Prefer to choose for yourself? **Choose from the full list** shows every place found, nearest first. You can search it by name or show one kind of place.
+## Put your own copy online
 
-## Good to know
+GitHub Pages hosts it for free:
 
-- **Privacy:** your answers stay in your browser. Your location is sent to the public OpenStreetMap search services listed under `MAP_SERVERS` in `config.js`, so they can find places. This happens before the questions, as soon as you share it, so the search can run while you answer. If you allowed location on an earlier visit, it happens when you tap Start. If you type your area instead, the words you type are sent to [Photon](https://photon.komoot.io), a free OpenStreetMap search, when you tap **Find it**. **Take me there** opens Google Maps with the name and spot of the place you chose and, on a computer, your starting point. The fonts load from Google Fonts. OneTap has no server and no tracking.
-- **The location comes from your device.** Phones are usually accurate. Computers often guess from Wi-Fi or the internet connection, and can be wrong by several kilometres. OneTap shows the area it thinks you're in, and warns you when the position could be more than 1 km off. If it's wrong, tap **Wrong area? Type yours**. You can change the 1 km limit with `ROUGH_LOCATION` in `config.js`. On a computer, **Take me there** starts the route from the same spot OneTap used. On a phone, Google Maps uses your live position.
-- **Opening hours aren't checked,** so look before you travel.
-- **Distances are guesses.** OneTap measures in a straight line, then adds extra because roads bend. Google Maps shows the exact distance.
-- **The map servers are free and shared.** OneTap asks all of them together and uses the first good answer. A scan can take anywhere from a few seconds to a minute, depending on how busy they are. If you see "The map isn't answering", try again later. It can occasionally last a few hours.
-- **The map is made by volunteers,** so some places may be missing or closed. Anyone can fix them at [openstreetmap.org](https://www.openstreetmap.org).
-- **The bending glass effect** only shows in Chrome, Edge and similar browsers. Others show plain frosted glass.
+1. Sign in to [GitHub](https://github.com) and create a new public repository.
+2. Upload all the files from this project and commit them.
+3. Go to **Settings > Pages**, choose the `main` branch and `/ (root)`, and save.
+4. Wait a minute or two, then refresh. Your link will be at the top of the page.
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+Whenever you commit a change, the site updates by itself. If you still see the old version, refresh the page.
+
+## Thanks
+
+All the places come from [OpenStreetMap](https://www.openstreetmap.org/copyright) and the volunteers who keep it going. Map data © OpenStreetMap contributors.

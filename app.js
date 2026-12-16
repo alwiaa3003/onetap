@@ -25,7 +25,8 @@
 // "state" is the app's short-term memory. It is forgotten on refresh.
 const state = {
   answers: loadAnswers(),        // age, who, vibe, interests
-  position: null,                // { lat, lon } once we know it
+  position: null,                // { lat, lon, accuracy } once we know it
+  acceptsRough: false,           // true after "Carry on anyway" with a rough location
   radius: SEARCH_RADIUS,         // how far to search, in metres
   places: [],                    // every place found nearby
   filters: {},                   // follow-up answers, e.g. { setting: {label: "Indoor", ...} }
@@ -207,17 +208,28 @@ async function getPosition() {
   return position;
 }
 
+// Ask for a precise position first (GPS on a phone). If that doesn't work,
+// take a rough one. scan() warns you when it is too rough to trust.
+async function askBrowserForPosition() {
+  try {
+    return await askBrowserOnce({ enableHighAccuracy: true, timeout: LOCATION_TIMEOUT });
+  } catch (error) {
+    if (error.message === "location-denied") throw error;
+    return askBrowserOnce({ timeout: LOCATION_TIMEOUT, maximumAge: 60000 });
+  }
+}
+
 // A Promise means "I'll have the answer in a moment", and "await" waits for it
-function askBrowserForPosition() {
+function askBrowserOnce(settings) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("location-unavailable"));
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (result) => resolve({ lat: result.coords.latitude, lon: result.coords.longitude }),
+      ({ coords }) => resolve({ lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy }),
       (error) => reject(new Error(error.code === 1 ? "location-denied" : "location-unavailable")),
-      { timeout: LOCATION_TIMEOUT, maximumAge: 60000 },
+      settings,
     );
   });
 }
@@ -317,7 +329,8 @@ async function scan() {
     state.position = position;
     state.places = preparePlaces(rawPlaces);
     await shortWait;
-    showFound();
+    if (position.accuracy > ROUGH_LOCATION && !state.acceptsRough) showProblem("location-rough");
+    else showFound();
   } catch (error) {
     showProblem(error.message);
   }
@@ -821,6 +834,12 @@ const PROBLEMS = {
     text: "Check that location is switched on for your device. Being near a window helps too. Then try again.",
     button: "Try again", action: scan,
   },
+  "location-rough": {
+    icon: "pin", title: "We only know *roughly* where you are",
+    text: "Your device could be wrong by a kilometre or more, so we might suggest places far from you. On a phone, switch on precise location for your browser in Settings. On a computer, turn on Wi-Fi, or open OneTap on your phone.",
+    button: "Try again", action: scanFromNewPosition,
+    second: "Carry on anyway", secondAction: scanFromRoughPosition,
+  },
   "offline": {
     icon: "offline", title: "You're *offline*",
     text: "OneTap needs the internet to look up places. Check your Wi-Fi or mobile data, then try again.",
@@ -876,6 +895,16 @@ function showProblem(name, tryAgain = null) {
   find("problem-second-button").textContent = problem.second ?? "";
   find("problem-second-button").onclick = problem.secondAction ?? null;
   showScreen("problem");
+}
+
+function scanFromNewPosition() {
+  lastPosition = null; // forget the rough position, so the browser is asked again
+  scan();
+}
+
+function scanFromRoughPosition() {
+  state.acceptsRough = true;
+  scan();
 }
 
 function scanWider() {

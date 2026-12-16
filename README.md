@@ -102,6 +102,7 @@ Every nearby place gets points for matching the vibe and the company, for suitin
 ## Good to know
 
 - **Privacy:** your answers stay in your browser. Your location is sent to the public OpenStreetMap search services listed under `MAP_SERVERS` in `config.js`, so they can find places. This happens before the questions, as soon as you share it, so the search can run while you answer. If you allowed location on an earlier visit, it happens when you tap Start. The fonts load from Google Fonts. OneTap has no server and no tracking.
+- **The location comes from your device.** Phones are usually accurate. Computers often guess from Wi-Fi or the internet connection, and can be wrong by several kilometres. OneTap warns you when the position could be more than 1 km off. You can change that limit with `ROUGH_LOCATION` in `config.js`.
 - **Opening hours aren't checked,** so look before you travel.
 - **Distances are straight lines.** The real walk is usually a bit longer.
 - **The map servers are free and shared.** OneTap asks all of them together and uses the first good answer. A scan can take anywhere from a few seconds to a minute, depending on how busy they are. If you see "The map isn't answering", try again later. It can occasionally last a few hours.

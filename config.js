@@ -257,7 +257,8 @@ const LIST_SIZE = 3;
 /* ---------- 4. SEARCHING THE MAP ---------- */
 const SEARCH_RADIUS = 3000;        // metres around you
 const WIDER_SEARCH_RADIUS = 10000; // used only by the "Search wider" button
-const LOCATION_TIMEOUT = 15000;    // milliseconds (15000 = 15 seconds)
+const LOCATION_TIMEOUT = 10000;    // milliseconds (10000 = 10 seconds)
+const ROUGH_LOCATION = 1000;       // warn if your position could be off by more than this (metres)
 const LOCATION_KEEP = 180000;      // remember where you are for this long (3 minutes)
 const MAP_GIVE_UP = 60000;         // stop looking if no map server has answered by now
 const HEAD_START = 300;            // gap between asking one map server and asking the next

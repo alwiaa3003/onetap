@@ -265,6 +265,7 @@ const HEAD_START = 300;            // gap between asking one map server and aski
 const RETRY_PAUSE = 3000;          // pause before re-asking a server that failed
 const SLOW_MESSAGE_AFTER = 7000;   // when to show the "still looking" message
 const SHORTEST_SCAN = 1500;        // keep the ripples on screen at least this long
+const LIST_PAGE = 40;              // rows added to the full list at a time
 const CACHE_DISTANCE = 300;        // reuse the last scan if you moved less than this (metres)
 
 /* Free map servers. All of them are asked, and the first good answer wins.
@@ -276,6 +277,10 @@ const MAP_SERVERS = [
   "https://overpass.kumi.systems/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ];
+
+/* Finds an area you type, like "Shoreditch, London". Photon is free and needs
+   no key. Its owners ask for fair use, so we only search when you tap Find it. */
+const AREA_SEARCH = "https://photon.komoot.io/api/";
 
 
 /* ---------- 5. SCORING ----------

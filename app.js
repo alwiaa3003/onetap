@@ -9,12 +9,13 @@
      6. Interests     the chips you can tap
      7. Scoring       choosing the best place
      8. The pick      showing the suggestion card
-     9. Narrowing     what happens after "Not this"
-    10. Problems      friendly error messages
-    11. Pond          the water ripples in the background
-    12. 3D title      the letters that turn toward your finger
-    13. Start         connecting the buttons and starting up
-   Sections 11 and 12 are only decoration. They are the hardest to read,
+     9. Full list     every place found, so you can choose one yourself
+    10. Narrowing     what happens after "Not this"
+    11. Problems      friendly error messages
+    12. Pond          the water ripples in the background
+    13. 3D title      the letters that turn toward your finger
+    14. Start         connecting the buttons and starting up
+   Sections 12 and 13 are only decoration. They are the hardest to read,
    so skip them until you are curious.
    Settings you may want to change are in config.js, not here.
    ===================================================================== */
@@ -27,6 +28,11 @@ const state = {
   answers: loadAnswers(),        // age, who, vibe, interests
   position: null,                // { lat, lon, accuracy } once we know it
   acceptsRough: false,           // true after "Carry on anyway" with a rough location
+  typedArea: loadFromBrowser(sessionStorage, "onetap-area", null), // { name, position } if you typed one
+  areaName: "",                  // what the map calls the area around you
+  hasAnswered: false,            // true once the questions are done
+  backTo: {},                    // which screen the back button returns to
+  suggestion: null,              // the last suggestion, so we can come back to it
   radius: SEARCH_RADIUS,         // how far to search, in metres
   places: [],                    // every place found nearby
   filters: {},                   // follow-up answers, e.g. { setting: {label: "Indoor", ...} }
@@ -91,11 +97,23 @@ function showScreen(name) {
   updateEffects(name);
 }
 
-// Show the back button and progress dots on the question screens only
+// Screens you can open from several places, such as the full list.
+// We remember where you came from, for the back button.
+const SIDE_SCREENS = ["area", "places"];
+
+function openSideScreen(name) {
+  state.backTo[name] = currentScreen();
+  showScreen(name);
+}
+
+// The back button shows on questions and side screens, the dots only on questions
 function updateTopbar(name) {
   const step = QUESTION_SCREENS.indexOf(name); // -1 means "not a question"
-  find("topbar").hidden = step === -1;
-  if (step === -1) return;
+  const isQuestion = step !== -1;
+  find("topbar").hidden = !isQuestion && !SIDE_SCREENS.includes(name);
+  find("dots").hidden = !isQuestion;
+  find("step").hidden = !isQuestion;
+  if (!isQuestion) return;
   find("step").textContent = `Question ${step + 1} of ${QUESTION_SCREENS.length}`;
   [...find("dots").children].forEach((dot, index) => {
     dot.classList.toggle("active", index === step);
@@ -103,9 +121,13 @@ function updateTopbar(name) {
 }
 
 function goBack() {
-  if (currentScreen() === "vibe") askWho();
-  else if (currentScreen() === "who") askAge();
-  else showScreen("welcome");
+  const from = currentScreen();
+  const previous = state.backTo[from];
+  if (from === "vibe") askWho();
+  else if (from === "who") askAge();
+  else if (previous === "location") explainLocation();
+  else if (previous === "pick") showPlaceCard(state.suggestion.place, state.suggestion.notice);
+  else showScreen(previous ?? "welcome");
 }
 
 // Make one element with a style name and some text.
@@ -154,7 +176,8 @@ function showOptions(boxId, options, selectedValue, onChoose) {
 // Start was tapped. Location comes before the questions, because the map can be
 // slow: this way the search runs while you answer.
 async function start() {
-  const isShared = recentPosition() !== null || await isLocationAllowed();
+  state.hasAnswered = false;
+  const isShared = state.typedArea || recentPosition() || await isLocationAllowed();
   if (isShared) startLookingEarly();
   rippleThen("start-button", isShared ? askAge : explainLocation);
 }
@@ -184,32 +207,63 @@ async function shareLocation() {
     problem = error.message;
   }
   if (currentScreen() !== "location") return; // ignore an accidental double tap
-  if (problem) {
-    showProblem(problem, () => { explainLocation(); shareLocation(); });
-    return;
+  if (problem) showProblem(problem);
+  else carryOn();
+}
+
+// We know where to look now, so go on from where you were
+function carryOn() {
+  if (state.hasAnswered) {
+    scan();
+  } else {
+    startLookingEarly();
+    askAge();
   }
-  startLookingEarly();
-  askAge();
+}
+
+// "Try again" after a location problem: forget the old position and ask again
+function retryLocation() {
+  lastPosition = null;
+  if (state.hasAnswered) {
+    scan();
+  } else {
+    explainLocation();
+    shareLocation();
+  }
+}
+
+// "Carry on anyway" after the warning about a rough position
+function acceptRoughLocation() {
+  state.acceptsRough = true;
+  carryOn();
 }
 
 // Remember where you are for a few minutes, so the browser isn't asked twice
 let lastPosition = null; // { position, time }
 
 function recentPosition() {
-  const isRecent = lastPosition && Date.now() - lastPosition.time < LOCATION_KEEP;
-  return isRecent ? lastPosition.position : null;
+  const isUsable = lastPosition && Date.now() - lastPosition.time < LOCATION_KEEP
+    && !isTooRough(lastPosition.position);
+  return isUsable ? lastPosition.position : null;
 }
 
+function isTooRough(position) {
+  return position.accuracy > ROUGH_LOCATION && !state.acceptsRough;
+}
+
+// Where should we look? An area you typed wins over what the device says.
 async function getPosition() {
+  if (state.typedArea) return state.typedArea.position;
   const recent = recentPosition();
   if (recent) return recent;
   const position = await askBrowserForPosition();
   lastPosition = { position, time: Date.now() };
+  if (isTooRough(position)) throw new Error("location-rough");
   return position;
 }
 
 // Ask for a precise position first (GPS on a phone). If that doesn't work,
-// take a rough one. scan() warns you when it is too rough to trust.
+// take a rough one. getPosition() complains when it is too rough to trust.
 async function askBrowserForPosition() {
   try {
     return await askBrowserOnce({ enableHighAccuracy: true, timeout: LOCATION_TIMEOUT });
@@ -232,6 +286,77 @@ function askBrowserOnce(settings) {
       settings,
     );
   });
+}
+
+// Devices can be wrong about where you are, so you can also type your area
+function askArea() {
+  find("area-input").value = state.answers.area ?? ""; // remembered from last time
+  find("area-message").textContent = "";
+  find("area-options").replaceChildren();
+  openSideScreen("area");
+}
+
+// Look up what you typed, then show the matches so you can tap the right one
+async function submitArea(event) {
+  event.preventDefault(); // stop the browser from reloading the page
+  const text = find("area-input").value.trim();
+  if (!text) {
+    find("area-message").textContent = "Please type an area first.";
+    return;
+  }
+  find("area-options").replaceChildren();
+  find("area-message").textContent = "Looking it up...";
+  find("area-search-button").disabled = true;
+  try {
+    const areas = await searchAreas(text);
+    saveAnswer("area", text);
+    find("area-message").textContent = areas.length > 0
+      ? "Tap the right one."
+      : "We couldn't find that. Check the spelling, or add the city.";
+    showOptions("area-options", areas, null, chooseArea);
+  } catch (error) {
+    console.warn("Area search failed:", error.message);
+    find("area-message").textContent = "The address search isn't answering. Check your internet and try again.";
+  } finally {
+    find("area-search-button").disabled = false;
+  }
+}
+
+async function searchAreas(text) {
+  const address = `${AREA_SEARCH}?lang=en&limit=6&q=${encodeURIComponent(text)}`;
+  const response = await fetch(address, { signal: AbortSignal.timeout(LOCATION_TIMEOUT) });
+  if (!response.ok) throw new Error("status " + response.status);
+  const result = await response.json();
+  const areas = result.features.map((match) => describeMatch(match, text));
+  // The same spot can be listed twice. Keep the first of each.
+  return areas.filter((area, index) => index === areas.findIndex(
+    (other) => other.label === area.label && other.detail === area.detail,
+  ));
+}
+
+// Turn one address match into an option card: a name, and where that is
+function describeMatch({ geometry, properties }, text) {
+  const { name, street, district, city, state: region, country } = properties;
+  const label = name ?? street ?? text;
+  const around = [street, district, city, region, country].filter((part) => part && part !== label);
+  const [lon, lat] = geometry.coordinates; // this service puts lon first
+  return { label, detail: [...new Set(around)].join(", "), icon: "pin", position: { lat, lon, accuracy: 0 } };
+}
+
+function chooseArea(area) {
+  setTypedArea({ name: area.label, position: area.position });
+  carryOn();
+}
+
+function useDeviceLocation() {
+  setTypedArea(null);
+  retryLocation();
+}
+
+function setTypedArea(area) {
+  state.typedArea = area;
+  state.radius = SEARCH_RADIUS;
+  saveToBrowser(sessionStorage, "onetap-area", area);
 }
 
 // Distance in metres between two points, as the crow flies.
@@ -322,15 +447,16 @@ const MAX_DOTS = 18; // dots drawn on the radar, however many places there are
 
 // The scan you see: show the radar, wait for the places, then show the count
 async function scan() {
+  state.hasAnswered = true;
   prepareScanScreen();
   try {
     const shortWait = wait(SHORTEST_SCAN); // so the radar doesn't just flash by
-    const { position, rawPlaces } = await findPlaces();
+    const { position, found } = await findPlaces();
     state.position = position;
-    state.places = preparePlaces(rawPlaces);
+    state.places = preparePlaces(found.places);
+    state.areaName = state.typedArea?.name ?? describeArea(found.areas);
     await shortWait;
-    if (position.accuracy > ROUGH_LOCATION && !state.acceptsRough) showProblem("location-rough");
-    else showFound();
+    showFound();
   } catch (error) {
     showProblem(error.message);
   }
@@ -347,7 +473,7 @@ async function lookForPlaces() {
   setScanMessage("Finding where you are. If your browser asks, tap Allow.");
   const position = await getPosition();
   setScanMessage("Looking for good places around you...");
-  return { position, rawPlaces: await getPlaces(position, state.radius) };
+  return { position, found: await getPlaces(position, state.radius) };
 }
 
 // Look for places quietly while you answer the questions
@@ -359,6 +485,7 @@ function prepareScanScreen() {
   find("radar").replaceChildren(makeElement("span", "radar-you"));
   find("scan-count").hidden = true;
   find("scan-button").hidden = true;
+  find("wrong-area-button").hidden = true;
   showScreen("scan");
 }
 
@@ -371,16 +498,17 @@ function wait(milliseconds) {
 }
 
 // Use the saved scan if it is still good. Otherwise ask the map servers.
+// Either way you get { places, areas }: places to go, and names of areas nearby.
 async function getPlaces(position, radius) {
   const saved = loadFromBrowser(sessionStorage, "onetap-scan", null);
   const settings = JSON.stringify([CATEGORIES, RESTRICTED_TAGS]); // rescan if you edit config.js
-  const isStillGood = saved && saved.radius === radius && saved.settings === settings
+  const isStillGood = saved?.found && saved.radius === radius && saved.settings === settings
     && distanceBetween(saved.position, position) < CACHE_DISTANCE;
-  if (isStillGood) return saved.places;
+  if (isStillGood) return saved.found;
 
-  const places = await fetchPlaces(position, radius);
-  saveToBrowser(sessionStorage, "onetap-scan", { position, radius, settings, places });
-  return places;
+  const found = await fetchPlaces(position, radius);
+  saveToBrowser(sessionStorage, "onetap-scan", { position, radius, settings, found });
+  return found;
 }
 
 // Ask all the map servers at nearly the same time and use the first good answer.
@@ -399,7 +527,7 @@ async function fetchPlaces(position, radius) {
   try {
     const winner = await Promise.race([...calls, giveUpLater()]);
     saveToBrowser(localStorage, "onetap-server", winner.server);
-    return winner.places;
+    return winner.found;
   } finally {
     clearTimeout(slowTimer);
     stop.abort(); // we have an answer (or gave up), so cancel the others
@@ -419,7 +547,7 @@ async function keepAsking(server, query, headStart, stopSignal) {
   await wait(headStart);
   while (!stopSignal.aborted) {
     try {
-      return { server, places: await askMapServer(server, query, stopSignal) };
+      return { server, found: await askMapServer(server, query, stopSignal) };
     } catch (error) {
       if (!stopSignal.aborted) console.warn("Map server failed:", server, error.message);
     }
@@ -446,6 +574,8 @@ function buildQuery(position, radius) {
   const lines = Object.entries(valuesByKey).map(
     ([key, values]) => `nwr["${key}"~"^(${values.join("|")})$"]["name"]${area};`,
   );
+  // Also ask what the areas around you are called, so you can spot a wrong location
+  lines.push(`node["place"~"^(town|village|hamlet|suburb|quarter|neighbourhood)$"]["name"]${area};`);
   const seconds = Math.round(MAP_GIVE_UP / 1000); // the server should give up when we do
   return `[out:json][timeout:${seconds}];(${lines.join("")});out center;`;
 }
@@ -460,7 +590,21 @@ async function askMapServer(server, query, stopSignal) {
   const result = await response.json(); // fails if we were sent an error page
   // A busy server can say "OK" but leave a note that it gave up half-way
   if (result.remark?.includes("error")) throw new Error(result.remark);
-  return tidyPlaces(result.elements);
+  return { places: tidyPlaces(result.elements), areas: tidyAreas(result.elements) };
+}
+
+function tidyAreas(elements) {
+  return elements
+    .filter((element) => element.tags?.place && element.lat !== undefined)
+    .map((element) => ({ name: element.tags["name:en"] ?? element.tags.name, lat: element.lat, lon: element.lon }));
+}
+
+// The two nearest area names: "Shoreditch and Hoxton". Can be empty.
+function describeArea(areas) {
+  const nearestFirst = [...areas].sort(
+    (a, b) => distanceBetween(state.position, a) - distanceBetween(state.position, b),
+  );
+  return [...new Set(nearestFirst.map((area) => area.name))].slice(0, 2).join(" and ");
 }
 
 // Turn the map's long answer into a short, clean list
@@ -536,8 +680,10 @@ function showFound() {
   showPlaceDots(found);
   find("scan-count").textContent = found.length.toLocaleString();
   find("scan-count").hidden = false;
-  setScanMessage(`${found.length === 1 ? "place" : "places"} within ${state.radius / 1000} km`);
+  const near = state.areaName ? `, near ${state.areaName}` : "";
+  setScanMessage(`${found.length === 1 ? "place" : "places"} within ${state.radius / 1000} km${near}`);
   find("scan-button").hidden = false;
+  find("wrong-area-button").hidden = false;
   drawScene(); // in case the layout moved and the rings need to follow
 }
 
@@ -609,10 +755,16 @@ function updateInterestNote() {
   find("interest-note").textContent = total === 0
     ? "Tap as many as you like. Pick none and we'll choose from everything."
     : `${total.toLocaleString()} ${total === 1 ? "place" : "places"} to choose from. We'll pick one.`;
+  const listSize = total || state.places.filter(isAllowed).length;
+  find("interests-list-button").textContent = `Or choose from the full list (${listSize.toLocaleString()})`;
+}
+
+function saveInterests() {
+  saveAnswer("interests", pressedChips().map((chip) => chip.dataset.id));
 }
 
 function submitInterests() {
-  saveAnswer("interests", pressedChips().map((chip) => chip.dataset.id));
+  saveInterests();
   showNextResult();
 }
 
@@ -666,9 +818,13 @@ function takeBestPlaces(howMany) {
     .sort((a, b) => b.score - a.score)
     .slice(0, howMany)
     .map((scored) => scored.place);
-  best.forEach((place) => state.seenIds.add(place.id));
-  saveToBrowser(sessionStorage, "onetap-seen", [...state.seenIds]);
+  markAsSeen(best);
   return best;
+}
+
+function markAsSeen(places) {
+  places.forEach((place) => state.seenIds.add(place.id));
+  saveToBrowser(sessionStorage, "onetap-seen", [...state.seenIds]);
 }
 
 
@@ -688,11 +844,20 @@ function showNextResult() {
 
 function showPick(notice) {
   const [place] = takeBestPlaces(1);
+  state.suggestion = { place, notice };
+  showPlaceCard(place, notice);
+}
+
+// The card for one place: our suggestion, or one you tapped in the full list
+function showPlaceCard(place, notice, isFromList = false) {
   showNotice("pick-notice", notice);
   find("pick-tag").textContent = describeTag(place);
   setHeadline("pick-name", accentLastWord(place.name));
   find("pick-reason").textContent = describeReason(place);
   find("pick-directions").href = directionsLink(place);
+  find("not-this-button").hidden = isFromList;
+  find("pick-list-button").hidden = isFromList;
+  find("back-to-list-button").hidden = !isFromList;
   showScreen("pick");
 }
 
@@ -736,9 +901,9 @@ function describeDistance(metres) {
   return `${(metres / 1000).toFixed(1)} km`;
 }
 
-// Builds: "Cafes · 400 m walk"
+// Builds: "Cafes · 400 m walk". From a typed area we can't promise a walk.
 function describeTag(place) {
-  const travel = place.distance < 1000 ? "walk" : "away";
+  const travel = place.distance < 1000 && !state.typedArea ? "walk" : "away";
   return `${place.category.label} · ${describeDistance(place.distance)} ${travel}`;
 }
 
@@ -769,7 +934,95 @@ function timeOfDayWord() {
 }
 
 
-/* ---------- 9. NARROWING ("Not this") ---------- */
+/* ---------- 9. FULL LIST ---------- */
+
+// Every place we found, nearest first. You can search it, filter it, and tap one.
+let listedPlaces = []; // the places that match right now
+let rowsShown = 0;     // how many of them are on the page
+let listScroll = 0;    // how far down you were, for when you come back
+
+function openPlaces() {
+  if (currentScreen() === "interests") saveInterests();
+  find("places-search").value = "";
+  fillKindMenu();
+  updatePlaces();
+  openSideScreen("places");
+}
+
+// The menu: everything, your interests, then each category that exists nearby
+function fillKindMenu() {
+  const available = availableCategories();
+  const chosenIds = chosenCategoryIds();
+  const chosen = available.filter((category) => chosenIds.includes(category.id));
+  const hasInterests = chosen.length < available.length;
+  const addUp = (categories) => categories.reduce((sum, category) => sum + category.count, 0);
+  const kinds = [
+    { label: "Everything", value: "everything", count: addUp(available) },
+    ...(hasInterests ? [{ label: "My interests", value: "interests", count: addUp(chosen) }] : []),
+    ...available.map((category) => ({ label: category.label, value: category.id, count: category.count })),
+  ];
+  find("places-kind").replaceChildren(...kinds.map(
+    (kind) => new Option(`${kind.label} (${kind.count.toLocaleString()})`, kind.value),
+  ));
+  find("places-kind").value = hasInterests ? "interests" : "everything";
+}
+
+// Runs when the list opens, and each time you type or change the menu
+function updatePlaces() {
+  const kind = find("places-kind").value;
+  const words = simplify(find("places-search").value);
+  const ids = kind === "interests" ? chosenCategoryIds() : [kind];
+  listedPlaces = state.places
+    .filter((place) => isAllowed(place)
+      && (kind === "everything" || ids.includes(place.categoryId))
+      && simplify(place.name).includes(words))
+    .sort((a, b) => a.distance - b.distance);
+  const total = listedPlaces.length;
+  const near = state.areaName ? ` near ${state.areaName}` : "";
+  find("places-count").textContent = total === 0
+    ? "No places match. Try another word or kind."
+    : `${total.toLocaleString()} ${total === 1 ? "place" : "places"}${near}. Nearest first.`;
+  rowsShown = 0;
+  find("places-rows").replaceChildren();
+  showMoreRows();
+}
+
+// A thousand rows at once would make a phone slow, so we add a few at a time
+function showMoreRows() {
+  const next = listedPlaces.slice(rowsShown, rowsShown + LIST_PAGE);
+  find("places-rows").append(...next.map(makePlaceRow));
+  rowsShown += next.length;
+  find("places-more").hidden = rowsShown >= listedPlaces.length;
+}
+
+function makePlaceRow(place) {
+  const row = makeElement("button", "place-row");
+  row.type = "button";
+  const words = makeElement("span", "option-words", place.name);
+  words.append(makeElement("small", "", describeTag(place)));
+  row.append(words);
+  row.addEventListener("click", () => choosePlace(place));
+  return row;
+}
+
+function choosePlace(place) {
+  listScroll = window.scrollY;
+  markAsSeen([place]); // you have seen it, so we won't suggest it later
+  showPlaceCard(place, "", true);
+}
+
+function returnToPlaces() {
+  showScreen("places");
+  window.scrollTo(0, listScroll);
+}
+
+// "Café" and "cafe" should match, so drop capitals and accents
+function simplify(text) {
+  return text.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+
+/* ---------- 10. NARROWING ("Not this") ---------- */
 
 function resetNarrowing() {
   state.filters = {};
@@ -819,7 +1072,7 @@ function relaxFiltersIfEmpty() {
 }
 
 
-/* ---------- 10. PROBLEMS ---------- */
+/* ---------- 11. PROBLEMS ---------- */
 
 // Every problem has friendly words and a button that does something useful.
 // "second" is an optional second button.
@@ -827,18 +1080,20 @@ const PROBLEMS = {
   "location-denied": {
     icon: "lock", title: "We can't see *where* you are",
     text: "Location is blocked for this site. Tap the icon next to the web address, find Location, and choose Allow. On iPhone, also check Settings > Privacy & Security > Location Services. Then try again.",
-    button: "Try again", action: scan,
+    button: "Try again", action: retryLocation,
+    second: "Type my area instead", secondAction: askArea,
   },
   "location-unavailable": {
     icon: "pin", title: "We couldn't *find* you",
     text: "Check that location is switched on for your device. Being near a window helps too. Then try again.",
-    button: "Try again", action: scan,
+    button: "Try again", action: retryLocation,
+    second: "Type my area instead", secondAction: askArea,
   },
   "location-rough": {
     icon: "pin", title: "We only know *roughly* where you are",
-    text: "Your device could be wrong by a kilometre or more, so we might suggest places far from you. On a phone, switch on precise location for your browser in Settings. On a computer, turn on Wi-Fi, or open OneTap on your phone.",
-    button: "Try again", action: scanFromNewPosition,
-    second: "Carry on anyway", secondAction: scanFromRoughPosition,
+    text: "Your device could be wrong by a kilometre or more. Type your area, and we'll look there instead.",
+    button: "Type my area", action: askArea,
+    second: "Carry on anyway", secondAction: acceptRoughLocation,
   },
   "offline": {
     icon: "offline", title: "You're *offline*",
@@ -854,7 +1109,7 @@ const PROBLEMS = {
     icon: "anywhere", title: "Nothing *nearby*",
     text: "The map doesn't list any suitable places close to you. Let's look further out.",
     button: "Search wider", action: scanWider,
-    second: "Try again", secondAction: scan,
+    second: "Type my area", secondAction: askArea,
   },
   "nothing-nearby-wide": {
     icon: "anywhere", title: "*Still* nothing nearby",
@@ -882,29 +1137,18 @@ const PROBLEMS = {
   },
 };
 
-// tryAgain is only needed when the main button should do something different
-function showProblem(name, tryAgain = null) {
+function showProblem(name) {
   const problem = PROBLEMS[name] ?? PROBLEMS.unknown;
   if (problem === PROBLEMS.unknown) console.error("Unexpected problem:", name);
   find("problem-icon").replaceChildren(makeIcon(problem.icon));
   setHeadline("problem-title", problem.title);
   find("problem-text").textContent = problem.text;
   find("problem-button").textContent = problem.button;
-  find("problem-button").onclick = tryAgain ?? problem.action;
+  find("problem-button").onclick = problem.action;
   find("problem-second-button").hidden = !problem.second;
   find("problem-second-button").textContent = problem.second ?? "";
   find("problem-second-button").onclick = problem.secondAction ?? null;
   showScreen("problem");
-}
-
-function scanFromNewPosition() {
-  lastPosition = null; // forget the rough position, so the browser is asked again
-  scan();
-}
-
-function scanFromRoughPosition() {
-  state.acceptsRough = true;
-  scan();
 }
 
 function scanWider() {
@@ -915,7 +1159,7 @@ function scanWider() {
 
 
 
-/* ---------- 11. POND (decoration) ----------
+/* ---------- 12. POND (decoration) ----------
    A sheet of pretend water behind the whole app. It is a grid of tiny squares,
    and each square remembers how high the water is. Many times a second, every
    square is updated from its four neighbours, and that alone makes waves.   */
@@ -947,7 +1191,8 @@ const pond = {
 function updateEffects(name) {
   drawScene();
   stopRepeatingRipples();
-  if (name === "scan") startRepeatingRipples("radar", 1100);
+  const isSearching = name === "scan" && find("scan-button").hidden;
+  if (isSearching) startRepeatingRipples("radar", 1100);
   if (name === "welcome") {
     startRepeatingRipples("start-button", 3600);
     startTitle();
@@ -1121,7 +1366,7 @@ async function rippleThen(id, nextStep) {
 }
 
 
-/* ---------- 12. 3D TITLE (decoration) ----------
+/* ---------- 13. 3D TITLE (decoration) ----------
    Each letter is a stack of copies, each one slightly further back.
    Seen from an angle, the stack looks like one solid block.            */
 
@@ -1188,7 +1433,7 @@ function turnToward(element, pointer) {
 }
 
 
-/* ---------- 13. START ---------- */
+/* ---------- 14. START ---------- */
 
 function startOver() {
   resetNarrowing();
@@ -1201,6 +1446,10 @@ function connectButtons() {
   find("back-button").addEventListener("click", goBack);
   find("start-button").addEventListener("click", start);
   find("location-button").addEventListener("click", shareLocation);
+  find("type-area-button").addEventListener("click", askArea);
+  find("wrong-area-button").addEventListener("click", askArea);
+  find("area-form").addEventListener("submit", submitArea);
+  find("device-location-button").addEventListener("click", useDeviceLocation);
   connectAgeButton("age-minus", -1);
   connectAgeButton("age-plus", 1);
   find("age-form").addEventListener("submit", submitAge);
@@ -1208,6 +1457,13 @@ function connectButtons() {
   find("vibe-button").addEventListener("click", scan);
   find("scan-button").addEventListener("click", askInterests);
   find("find-button").addEventListener("click", () => rippleThen("find-button", submitInterests));
+  find("interests-list-button").addEventListener("click", openPlaces);
+  find("pick-list-button").addEventListener("click", openPlaces);
+  find("top-list-button").addEventListener("click", openPlaces);
+  find("back-to-list-button").addEventListener("click", returnToPlaces);
+  find("places-search").addEventListener("input", updatePlaces);
+  find("places-kind").addEventListener("change", updatePlaces);
+  find("places-more").addEventListener("click", showMoreRows);
   find("not-this-button").addEventListener("click", notThis);
   find("none-button").addEventListener("click", notThis);
   find("restart-button").addEventListener("click", startOver);

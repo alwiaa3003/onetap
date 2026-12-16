@@ -151,10 +151,10 @@ h1:focus, h2:focus { outline: none; }   /* titles get focus for screen readers o
 
 /* ---------- BUTTONS ---------- */
 
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button, a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button { -webkit-user-select: none; user-select: none; }
-:is(button, a, input):focus-visible { outline: 3px solid var(--teal-text); outline-offset: 3px; }
+:is(button, a, input, select):focus-visible { outline: 3px solid var(--teal-text); outline-offset: 3px; }
 
 /* .actions sits at the bottom of the screen, where thumbs can reach */
 .actions { display: grid; gap: var(--gap); width: 100%; margin-top: auto; padding-top: 24px; }
@@ -165,7 +165,7 @@ button { -webkit-user-select: none; user-select: none; }
   background: linear-gradient(rgba(255, 238, 228, 0), rgba(255, 238, 228, 0.94) 45%);
   pointer-events: none;
 }
-.actions-sticky .button { pointer-events: auto; }
+.actions-sticky button { pointer-events: auto; }
 
 .button {
   display: grid; place-items: center;
@@ -247,9 +247,33 @@ button { -webkit-user-select: none; user-select: none; }
 .radar-dot { width: 12px; height: 12px; background: var(--teal); border: 2px solid #fff; animation: pop 0.4s cubic-bezier(0.3, 1.6, 0.6, 1) backwards; }
 
 /* Both keep their size from the start, so nothing jumps when the count arrives */
-#screen-scan .actions { min-height: 84px; }
-.scan-card { min-height: 74px; align-content: center; margin: 20px 0 0; padding: 12px 24px; border-radius: 28px; text-align: center; }
+#screen-scan .actions { min-height: 140px; align-content: start; }
+.scan-card { min-height: 98px; align-content: center; margin: 20px 0 0; padding: 12px 24px; border-radius: 28px; text-align: center; }
 .scan-card strong { font: 600 34px/1 var(--headline); margin-right: 4px; }
+
+
+/* ---------- TYPING YOUR AREA, AND THE FULL LIST ---------- */
+
+.text-box {
+  width: 100%; min-height: 56px; margin: 10px 0 0; padding: 8px 20px;
+  border: 1.5px solid rgba(23, 56, 58, 0.35); border-radius: 20px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 17px; /* iPhones zoom in on anything under 16 */
+}
+#area-form { display: grid; gap: 4px; }
+#area-form .button { margin-top: 12px; }
+.area-message { min-height: 1.5em; margin: 14px 0 0; font-weight: 600; }
+
+/* Plain see-through rows, because glass on hundreds of rows would be slow */
+#places-count { margin: 16px 0 10px; }
+.place-rows { display: grid; gap: 8px; margin-bottom: 16px; }
+.place-row {
+  display: flex; align-items: center; width: 100%; min-height: 64px; padding: 10px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 20px;
+  background: rgba(255, 255, 255, 0.6);
+  font-weight: 600; text-align: left;
+  cursor: pointer;
+}
 
 
 /* ---------- INTERESTS ---------- */
@@ -292,7 +316,7 @@ button { -webkit-user-select: none; user-select: none; }
 
 .credit { display: none; padding: 0 0 12px; font-size: 13px; text-align: center; color: var(--ink-soft); }
 .credit a { color: var(--pink-text); }
-:is([data-screen="scan"], [data-screen="interests"], [data-screen="pick"], [data-screen="list"]) .credit { display: block; }
+:is([data-screen="scan"], [data-screen="interests"], [data-screen="pick"], [data-screen="list"], [data-screen="area"], [data-screen="places"]) .credit { display: block; }
 
 
 /* ---------- ANIMATIONS ---------- */

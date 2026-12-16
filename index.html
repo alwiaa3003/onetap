@@ -99,7 +99,26 @@
       <h2 tabindex="-1">Can we look <em>around?</em></h2>
       <p>OneTap needs your location to find places near you. Your browser will ask you to allow it. We'll start looking while you answer the questions.</p>
       <p class="small">It goes to free OpenStreetMap search services, only to look up places. OneTap has no server and doesn't track you.</p>
-      <div class="actions"><button class="button" id="location-button" type="button">Share my location</button></div>
+      <div class="actions">
+        <button class="button" id="location-button" type="button">Share my location</button>
+        <button class="link-button" id="type-area-button" type="button">Type my area instead</button>
+      </div>
+    </section>
+
+    <!-- TYPE YOUR AREA (opened when the location is wrong, rough or blocked) -->
+    <section class="screen" id="screen-area" hidden>
+      <h2 tabindex="-1">Where <em>are</em> you?</h2>
+      <form id="area-form" novalidate>
+        <label for="area-input">Type your neighbourhood or a landmark, and the city.</label>
+        <input class="text-box" id="area-input" type="text" autocomplete="off" enterkeyhint="search" placeholder="Like Shoreditch, London">
+        <button class="button" id="area-search-button" type="submit">Find it</button>
+      </form>
+      <p class="area-message" id="area-message" role="status"></p>
+      <div class="options" id="area-options"></div>
+      <div class="actions">
+        <button class="link-button" id="device-location-button" type="button">Use my device's location</button>
+        <p class="small centred">What you type goes to Photon, a free OpenStreetMap search.</p>
+      </div>
     </section>
 
     <!-- 3. QUESTION 1: AGE -->
@@ -139,7 +158,10 @@
         <strong id="scan-count" hidden></strong>
         <span id="scan-message"></span>
       </p>
-      <div class="actions"><button class="button" id="scan-button" type="button" hidden>See what's here</button></div>
+      <div class="actions">
+        <button class="button" id="scan-button" type="button" hidden>See what's here</button>
+        <button class="link-button" id="wrong-area-button" type="button" hidden>Wrong area? Type yours</button>
+      </div>
     </section>
 
     <!-- 7. INTERESTS (the chips are added by app.js) -->
@@ -147,7 +169,10 @@
       <h2 tabindex="-1">What sounds <em>good?</em></h2>
       <p class="note glass" id="interest-note" role="status"></p>
       <div class="chips" id="interest-chips"></div>
-      <div class="actions actions-sticky"><button class="button" id="find-button" type="button">Find my one thing</button></div>
+      <div class="actions actions-sticky">
+        <button class="button" id="find-button" type="button">Find my one thing</button>
+        <button class="link-button" id="interests-list-button" type="button"></button>
+      </div>
     </section>
 
     <!-- 8. THE ONE SUGGESTION (filled in by app.js) -->
@@ -172,7 +197,19 @@
       <div class="actions">
         <a class="button" id="pick-directions" target="_blank" rel="noopener">Take me there</a>
         <button class="button button-plain" id="not-this-button" type="button">Not this</button>
+        <button class="link-button" id="pick-list-button" type="button">Choose from the full list</button>
+        <button class="button button-plain" id="back-to-list-button" type="button" hidden>Back to the list</button>
       </div>
+    </section>
+
+    <!-- THE FULL LIST (the menu and rows are added by app.js) -->
+    <section class="screen" id="screen-places" hidden>
+      <h2 tabindex="-1">Pick your <em>own</em></h2>
+      <input class="text-box" id="places-search" type="search" autocomplete="off" placeholder="Search by name" aria-label="Search places by name">
+      <select class="text-box" id="places-kind" aria-label="Kind of place"></select>
+      <p class="small" id="places-count" role="status"></p>
+      <div class="place-rows" id="places-rows"></div>
+      <button class="button button-plain" id="places-more" type="button">Show more</button>
     </section>
 
     <!-- 9. "NOT THIS" QUESTION (filled in by app.js) -->
@@ -192,6 +229,7 @@
       <div class="options" id="place-list"></div>
       <div class="actions">
         <button class="button button-plain" id="none-button" type="button">None of these</button>
+        <button class="link-button" id="top-list-button" type="button">Choose from the full list</button>
         <button class="link-button" id="restart-button" type="button">Start over</button>
       </div>
     </section>

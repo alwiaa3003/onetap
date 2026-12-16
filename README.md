@@ -1,6 +1,6 @@
 # OneTap
 
-Three quick questions, one tap, one good thing to do near you.
+Two quick questions, one tap, one good thing to do near you.
 
 OneTap is a small website made of plain HTML, CSS and JavaScript. There is nothing to install and no account or key to set up.
 
@@ -85,7 +85,6 @@ Wine shops and casinos have age rules but no category yet, so they don't appear.
     id: "casinos", label: "Casinos", phrase: "Casino",
     tags: [{ key: "amenity", value: "casino" }],
     setting: "indoor", budget: 2, hours: [1, 5], ageRule: "adult",
-    vibe: { chill: 0, active: 1, social: 3, adventurous: 2 },
     who:  { solo: 1, friends: 3, partner: 2, family: 0 },
     bestHours: [19, 2],
   },
@@ -97,16 +96,16 @@ The [OpenStreetMap wiki](https://wiki.openstreetmap.org/wiki/Map_features) lists
 
 ## How it picks a place
 
-Every nearby place gets points for matching the vibe and the company, for suiting the time of day, for being close, and a little for luck. The highest score wins. You can change how much each one counts in `SCORE_WEIGHTS` in `config.js`.
+Every nearby place gets points for suiting who you're with, for suiting the time of day, for being close, and a little for luck. The highest score wins. You can change how much each one counts in `SCORE_WEIGHTS` in `config.js`.
 
 Prefer to choose for yourself? **Choose from the full list** shows every place found, nearest first. You can search it by name or show one kind of place.
 
 ## Good to know
 
-- **Privacy:** your answers stay in your browser. Your location is sent to the public OpenStreetMap search services listed under `MAP_SERVERS` in `config.js`, so they can find places. This happens before the questions, as soon as you share it, so the search can run while you answer. If you allowed location on an earlier visit, it happens when you tap Start. If you type your area instead, the words you type are sent to [Photon](https://photon.komoot.io), a free OpenStreetMap search, when you tap **Find it**. **Take me there** opens Google Maps with the place you chose and, on a computer, your starting point. The fonts load from Google Fonts. OneTap has no server and no tracking.
+- **Privacy:** your answers stay in your browser. Your location is sent to the public OpenStreetMap search services listed under `MAP_SERVERS` in `config.js`, so they can find places. This happens before the questions, as soon as you share it, so the search can run while you answer. If you allowed location on an earlier visit, it happens when you tap Start. If you type your area instead, the words you type are sent to [Photon](https://photon.komoot.io), a free OpenStreetMap search, when you tap **Find it**. **Take me there** opens Google Maps with the name and spot of the place you chose and, on a computer, your starting point. The fonts load from Google Fonts. OneTap has no server and no tracking.
 - **The location comes from your device.** Phones are usually accurate. Computers often guess from Wi-Fi or the internet connection, and can be wrong by several kilometres. OneTap shows the area it thinks you're in, and warns you when the position could be more than 1 km off. If it's wrong, tap **Wrong area? Type yours**. You can change the 1 km limit with `ROUGH_LOCATION` in `config.js`. On a computer, **Take me there** starts the route from the same spot OneTap used. On a phone, Google Maps uses your live position.
 - **Opening hours aren't checked,** so look before you travel.
-- **Distances are straight lines.** The real walk is usually a bit longer.
+- **Distances are guesses.** OneTap measures in a straight line, then adds extra because roads bend. Google Maps shows the exact distance.
 - **The map servers are free and shared.** OneTap asks all of them together and uses the first good answer. A scan can take anywhere from a few seconds to a minute, depending on how busy they are. If you see "The map isn't answering", try again later. It can occasionally last a few hours.
 - **The map is made by volunteers,** so some places may be missing or closed. Anyone can fix them at [openstreetmap.org](https://www.openstreetmap.org).
 - **The bending glass effect** only shows in Chrome, Edge and similar browsers. Others show plain frosted glass.

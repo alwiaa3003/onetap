@@ -4,7 +4,7 @@
      1. Memory        what the app remembers
      2. Screens       showing one screen at a time
      3. Location      asking the phone where you are
-     4. Questions     age, who, vibe
+     4. Questions     age, who
      5. Places        asking OpenStreetMap what is nearby
      6. Interests     the chips you can tap
      7. Scoring       choosing the best place
@@ -25,10 +25,11 @@
 
 // "state" is the app's short-term memory. It is forgotten on refresh.
 const state = {
-  answers: loadAnswers(),        // age, who, vibe, interests
+  answers: loadAnswers(),        // age, who, interests
   position: null,                // { lat, lon, accuracy } once we know it
   acceptsRough: false,           // true after "Carry on anyway" with a rough location
   typedArea: loadFromBrowser(sessionStorage, "onetap-area", null), // { name, position } if you typed one
+  areas: [],                     // names of areas nearby, and where they are
   areaName: "",                  // what the map calls the area around you
   hasAnswered: false,            // true once the questions are done
   backTo: {},                    // which screen the back button returns to
@@ -72,8 +73,8 @@ function saveAnswer(name, value) {
 
 /* ---------- 2. SCREENS ---------- */
 
-// The three question screens, in order. Used for the progress dots.
-const QUESTION_SCREENS = ["age", "who", "vibe"];
+// The question screens, in order. Used for the progress dots.
+const QUESTION_SCREENS = ["age", "who"];
 
 // A short way to find something on the page by its id
 function find(id) {
@@ -123,8 +124,7 @@ function updateTopbar(name) {
 function goBack() {
   const from = currentScreen();
   const previous = state.backTo[from];
-  if (from === "vibe") askWho();
-  else if (from === "who") askAge();
+  if (from === "who") askAge();
   else if (previous === "location") explainLocation();
   else if (previous === "pick") showPlaceCard(state.suggestion.place, state.suggestion.notice);
   else showScreen(previous ?? "welcome");
@@ -421,23 +421,14 @@ function submitAge(event) {
   askWho();
 }
 
+// Pick one card, then the button wakes up
 function askWho() {
-  askWithCards("who", WHO_OPTIONS);
-}
-
-function askVibe() {
-  askWithCards("vibe", VIBE_OPTIONS);
-}
-
-// Both card questions work the same way: pick one card, then the button wakes up
-function askWithCards(name, options) {
-  const button = find(name + "-button");
-  button.disabled = !state.answers[name];
-  showOptions(name + "-options", options, state.answers[name], (option) => {
-    saveAnswer(name, option.value);
-    button.disabled = false;
+  find("who-button").disabled = !state.answers.who;
+  showOptions("who-options", WHO_OPTIONS, state.answers.who, (option) => {
+    saveAnswer("who", option.value);
+    find("who-button").disabled = false;
   });
-  showScreen(name);
+  showScreen("who");
 }
 
 
@@ -454,6 +445,7 @@ async function scan() {
     const { position, found } = await findPlaces();
     state.position = position;
     state.places = preparePlaces(found.places);
+    state.areas = found.areas;
     state.areaName = state.typedArea?.name ?? describeArea(found.areas);
     await shortWait;
     showFound();
@@ -601,10 +593,12 @@ function tidyAreas(elements) {
 
 // The two nearest area names: "Shoreditch and Hoxton". Can be empty.
 function describeArea(areas) {
-  const nearestFirst = [...areas].sort(
-    (a, b) => distanceBetween(state.position, a) - distanceBetween(state.position, b),
-  );
-  return [...new Set(nearestFirst.map((area) => area.name))].slice(0, 2).join(" and ");
+  const names = sortByDistance(areas, state.position).map((area) => area.name);
+  return [...new Set(names)].slice(0, 2).join(" and ");
+}
+
+function sortByDistance(spots, from) {
+  return [...spots].sort((a, b) => distanceBetween(from, a) - distanceBetween(from, b));
 }
 
 // Turn the map's long answer into a short, clean list
@@ -652,11 +646,24 @@ function findAgeRules(tags, category) {
 
 // Add the distance from you, and the full category details, to each place
 function preparePlaces(rawPlaces) {
-  return rawPlaces.map((place) => ({
-    ...place,
-    distance: distanceBetween(state.position, place),
-    category: CATEGORIES.find((category) => category.id === place.categoryId),
-  }));
+  return rawPlaces.map((place) => {
+    const distance = distanceBetween(state.position, place); // in a straight line
+    return {
+      ...place,
+      distance,
+      roadDistance: guessRoadDistance(distance),
+      category: CATEGORIES.find((category) => category.id === place.categoryId),
+    };
+  });
+}
+
+// Roads bend, so the real trip is longer than a straight line. This guess comes
+// from comparing 22 trips around Delhi with Google Maps: very short trips are about
+// a third longer, most city trips about double, and long trips a bit less than that.
+function guessRoadDistance(straight) {
+  const cityGuess = straight * (1.3 + 0.7 * Math.min(1, straight / 1000));
+  const longGuess = straight * 1.4 + 2000;
+  return Math.min(cityGuess, longGuess);
 }
 
 // Every age rule on the place must be satisfied
@@ -680,8 +687,7 @@ function showFound() {
   showPlaceDots(found);
   find("scan-count").textContent = found.length.toLocaleString();
   find("scan-count").hidden = false;
-  const near = state.areaName ? `, near ${state.areaName}` : "";
-  setScanMessage(`${found.length === 1 ? "place" : "places"} within ${state.radius / 1000} km${near}`);
+  setScanMessage(`${found.length === 1 ? "place" : "places"} near ${state.areaName || "you"}`);
   find("scan-button").hidden = false;
   find("wrong-area-button").hidden = false;
   drawScene(); // in case the layout moved and the rings need to follow
@@ -785,8 +791,7 @@ function getCandidates() {
 // Add up the points for one place. The weights are in config.js.
 // categoryLuck is a random number from 0 to 1 for each category.
 function scorePlace(place, categoryLuck) {
-  const { vibe, who, bestHours } = place.category;
-  const vibePoints = vibe[state.answers.vibe] * SCORE_WEIGHTS.vibe;
+  const { who, bestHours } = place.category;
   const whoPoints = who[state.answers.who] * SCORE_WEIGHTS.who;
   const timePoints = isGoodTime(bestHours) ? SCORE_WEIGHTS.timeOfDay : 0;
   // If you said "Anywhere", being close stops mattering
@@ -796,7 +801,7 @@ function scorePlace(place, categoryLuck) {
   // Otherwise 400 restaurants would get 400 lucky rolls and nearly always win.
   const luck = categoryLuck[place.categoryId] * 0.8 + Math.random() * 0.2;
   const randomPoints = luck * SCORE_WEIGHTS.random;
-  return vibePoints + whoPoints + timePoints + closenessPoints + randomPoints;
+  return whoPoints + timePoints + closenessPoints + randomPoints;
 }
 
 // Is it currently between these two hours?
@@ -892,41 +897,67 @@ function showNotice(id, text) {
   find(id).hidden = text === "";
 }
 
-// Computers are often wrong about where you are, so there we tell Google Maps
-// to start from the spot OneTap used. Phones have GPS, so there Google Maps uses
-// your live position, which it also needs for turn-by-turn directions.
+// Opens Google Maps with the place's name, marked at its exact spot.
+// With the name alone, Google can pick another branch of the same shop.
+// With the spot alone, it says "Dropped pin". The last part of the link,
+// after "data=", is Google's own shorthand: 1d is the longitude, 2d the latitude.
 function directionsLink(place) {
-  const link = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}`;
+  const area = nearestArea(place);
+  const label = [place.name, area].filter(Boolean).join(", ").replaceAll("/", " ");
+  // Phones have GPS, so start from your live position. Computers are often
+  // wrong about where you are, so there we start from the spot OneTap used.
   const isPhone = window.matchMedia("(pointer: coarse)").matches; // a finger, not a mouse
-  return isPhone ? link : `${link}&origin=${state.position.lat},${state.position.lon}`;
+  const start = isPhone ? "My+Location" : `${state.position.lat},${state.position.lon}`;
+  const startCode = isPhone ? "!4m10!4m9!1m1!4e1" : "!4m9!4m8!1m0";
+  const spotCode = `!1m5!1m1!1s0x0:0x0!2m2!1d${place.lon}!2d${place.lat}`;
+  const travelCode = isWalkable(place) ? "!3e2" : "!3e0"; // on foot, or by car
+  return `https://www.google.com/maps/dir/${start}/${encodeURIComponent(label)}/data=${startCode}${spotCode}${travelCode}`;
 }
 
+// The name of the area a place is in, or "" if the map doesn't say
+function nearestArea(place) {
+  const [nearest] = sortByDistance(state.areas, place);
+  return nearest && distanceBetween(nearest, place) < AREA_REACH ? nearest.name : "";
+}
+
+// Walking distance, judged by road
+function isWalkable(place) {
+  return place.roadDistance < 1000;
+}
+
+// We can only guess the road distance, so we round it: "about 400 m", "about 4 km"
 function describeDistance(metres) {
-  if (metres < 1000) return `${Math.max(10, Math.round(metres / 10) * 10)} m`;
-  return `${(metres / 1000).toFixed(1)} km`;
+  if (metres < 950) return `about ${Math.max(50, Math.round(metres / 50) * 50)} m`;
+  return `about ${Math.round(metres / 500) / 2} km`;
 }
 
-// Builds: "Cafes · 400 m walk". From a typed area we can't promise a walk.
+// Builds: "Cafes · about 400 m walk" or "Cafes · about 4 km from Koramangala"
 function describeTag(place) {
-  const travel = place.distance < 1000 && !state.typedArea ? "walk" : "away";
-  return `${place.category.label} · ${describeDistance(place.distance)} ${travel}`;
+  const distance = describeDistance(place.roadDistance);
+  let ending = isWalkable(place) ? "walk" : "away";
+  if (state.typedArea) ending = `from ${state.typedArea.name}`;
+  return `${place.category.label} · ${distance} ${ending}`;
 }
 
 function describeCloseness(metres) {
   if (metres < 1000) return "close by";
-  if (metres < 5000) return "a short ride away";
+  if (metres < 7000) return "a short ride away";
   return "worth the trip";
 }
 
-// Builds: "Laid-back cafe close by, good for a solo, chill evening."
+// Builds: "Laid-back cafe close by, near Hoxton. Good for a solo evening."
 function describeReason(place) {
-  const { who, vibe } = state.answers;
-  const suitsVibe = place.category.vibe[vibe] >= 2; // only mention the vibe if it's true
-  const describingWords = [who === "solo" ? "solo" : "", suitsVibe ? vibe : ""].filter(Boolean).join(", ");
-  const occasion = `${describingWords} ${timeOfDayWord()}`.trim();
-  const article = /^[aeiou]/.test(occasion) ? "an" : "a";
+  const { who } = state.answers;
+  const area = nearestArea(place);
+  const where = describeCloseness(place.roadDistance) + (area ? `, near ${area}` : "");
+  const occasion = who === "solo" ? `a solo ${timeOfDayWord()}` : addArticle(timeOfDayWord());
   const company = { solo: "", friends: " with friends", partner: " with your partner", family: " with the family" }[who];
-  return `${place.category.phrase} ${describeCloseness(place.distance)}, good for ${article} ${occasion}${company}.`;
+  return `${place.category.phrase} ${where}. Good for ${occasion}${company}.`;
+}
+
+// "evening" becomes "an evening", "night" becomes "a night"
+function addArticle(word) {
+  return `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
 }
 
 function timeOfDayWord() {
@@ -1458,8 +1489,7 @@ function connectButtons() {
   connectAgeButton("age-minus", -1);
   connectAgeButton("age-plus", 1);
   find("age-form").addEventListener("submit", submitAge);
-  find("who-button").addEventListener("click", askVibe);
-  find("vibe-button").addEventListener("click", scan);
+  find("who-button").addEventListener("click", scan);
   find("scan-button").addEventListener("click", askInterests);
   find("find-button").addEventListener("click", () => rippleThen("find-button", submitInterests));
   find("interests-list-button").addEventListener("click", openPlaces);

@@ -47,8 +47,7 @@ const RESTRICTED_TAGS = [
    budget     0 = free, 1 = cheap, 2 = treat myself
    hours      [shortest, longest] time people usually spend there
    ageRule    a name from AGE_RULES above. This sets the minimum age.
-   vibe       0 (bad match) to 3 (perfect match) for each vibe
-   who        0 to 3 for each kind of company
+   who        0 (bad match) to 3 (perfect match) for each kind of company
    bestHours  [from, to] on the 24-hour clock. Gets bonus points then.
               Leave it out if any time is fine.
 
@@ -58,7 +57,6 @@ const CATEGORIES = [
     id: "cafes", label: "Cafes", phrase: "Laid-back cafe",
     tags: [{ key: "amenity", value: "cafe" }],
     setting: "indoor", budget: 1, hours: [0.5, 2], ageRule: "everyone",
-    vibe: { chill: 3, active: 0, social: 2, adventurous: 1 },
     who:  { solo: 3, friends: 2, partner: 3, family: 1 },
     bestHours: [7, 12],
   },
@@ -66,7 +64,6 @@ const CATEGORIES = [
     id: "restaurants", label: "Restaurants", phrase: "Sit-down restaurant",
     tags: [{ key: "amenity", value: "restaurant" }],
     setting: "indoor", budget: 2, hours: [1, 3], ageRule: "everyone",
-    vibe: { chill: 2, active: 0, social: 3, adventurous: 1 },
     who:  { solo: 1, friends: 3, partner: 3, family: 3 },
     bestHours: [18, 22],
   },
@@ -74,7 +71,6 @@ const CATEGORIES = [
     id: "fastfood", label: "Street food", phrase: "Quick bite",
     tags: [{ key: "amenity", value: "fast_food" }],
     setting: "indoor", budget: 1, hours: [0.25, 1], ageRule: "everyone",
-    vibe: { chill: 1, active: 1, social: 2, adventurous: 2 },
     who:  { solo: 2, friends: 3, partner: 1, family: 2 },
     bestHours: [12, 14],
   },
@@ -82,7 +78,6 @@ const CATEGORIES = [
     id: "icecream", label: "Ice cream", phrase: "Ice cream stop",
     tags: [{ key: "amenity", value: "ice_cream" }],
     setting: "indoor", budget: 1, hours: [0.25, 1], ageRule: "everyone",
-    vibe: { chill: 3, active: 0, social: 2, adventurous: 1 },
     who:  { solo: 1, friends: 2, partner: 3, family: 3 },
     bestHours: [14, 20],
   },
@@ -90,7 +85,6 @@ const CATEGORIES = [
     id: "parks", label: "Parks & gardens", phrase: "Green space",
     tags: [{ key: "leisure", value: "park" }, { key: "leisure", value: "garden" }],
     setting: "outdoor", budget: 0, hours: [0.5, 6], ageRule: "everyone",
-    vibe: { chill: 3, active: 2, social: 1, adventurous: 1 },
     who:  { solo: 3, friends: 2, partner: 3, family: 3 },
     bestHours: [16, 19],   // a simple "around sunset" window
   },
@@ -98,7 +92,6 @@ const CATEGORIES = [
     id: "museums", label: "Museums & galleries", phrase: "Museum or gallery",
     tags: [{ key: "tourism", value: "museum" }, { key: "tourism", value: "gallery" }],
     setting: "indoor", budget: 1, hours: [1, 5], ageRule: "everyone",
-    vibe: { chill: 2, active: 1, social: 1, adventurous: 2 },
     who:  { solo: 3, friends: 1, partner: 2, family: 2 },
     bestHours: [10, 16],
   },
@@ -106,7 +99,6 @@ const CATEGORIES = [
     id: "cinemas", label: "Cinemas", phrase: "Cinema",
     tags: [{ key: "amenity", value: "cinema" }],
     setting: "indoor", budget: 1, hours: [2, 3], ageRule: "everyone",
-    vibe: { chill: 3, active: 0, social: 2, adventurous: 0 },
     who:  { solo: 2, friends: 3, partner: 3, family: 3 },
     bestHours: [17, 23],
   },
@@ -114,7 +106,6 @@ const CATEGORIES = [
     id: "theatres", label: "Theatres", phrase: "Theatre",
     tags: [{ key: "amenity", value: "theatre" }],
     setting: "indoor", budget: 2, hours: [2, 3], ageRule: "everyone",
-    vibe: { chill: 2, active: 0, social: 2, adventurous: 2 },
     who:  { solo: 1, friends: 2, partner: 3, family: 2 },
     bestHours: [17, 21],
   },
@@ -126,7 +117,6 @@ const CATEGORIES = [
       { key: "leisure", value: "sports_centre" },
     ],
     setting: "indoor", budget: 1, hours: [1, 4], ageRule: "everyone",
-    vibe: { chill: 0, active: 3, social: 2, adventurous: 2 },
     who:  { solo: 2, friends: 3, partner: 1, family: 2 },
   },
   {
@@ -136,7 +126,6 @@ const CATEGORIES = [
       { key: "tourism", value: "attraction" },
     ],
     setting: "both", budget: 0, hours: [0.5, 5], ageRule: "everyone",
-    vibe: { chill: 2, active: 2, social: 1, adventurous: 3 },
     who:  { solo: 2, friends: 3, partner: 3, family: 3 },
     bestHours: [15, 19],
   },
@@ -144,7 +133,6 @@ const CATEGORIES = [
     id: "worship", label: "Places of worship", phrase: "Peaceful place of worship",
     tags: [{ key: "amenity", value: "place_of_worship" }],
     setting: "indoor", budget: 0, hours: [0.5, 1], ageRule: "everyone",
-    vibe: { chill: 3, active: 0, social: 1, adventurous: 1 },
     who:  { solo: 3, friends: 1, partner: 1, family: 3 },
     bestHours: [7, 11],
   },
@@ -152,7 +140,6 @@ const CATEGORIES = [
     id: "shopping", label: "Shopping & markets", phrase: "Place to browse and shop",
     tags: [{ key: "shop", value: "mall" }, { key: "amenity", value: "marketplace", setting: "outdoor" }],
     setting: "indoor", budget: 1, hours: [1, 6], ageRule: "everyone",
-    vibe: { chill: 1, active: 1, social: 3, adventurous: 2 },
     who:  { solo: 1, friends: 3, partner: 2, family: 3 },
     bestHours: [11, 19],
   },
@@ -160,7 +147,6 @@ const CATEGORIES = [
     id: "books", label: "Books & libraries", phrase: "Bookish hideout",
     tags: [{ key: "shop", value: "books" }, { key: "amenity", value: "library" }],
     setting: "indoor", budget: 0, hours: [0.5, 3], ageRule: "everyone",
-    vibe: { chill: 3, active: 0, social: 0, adventurous: 1 },
     who:  { solo: 3, friends: 1, partner: 2, family: 2 },
     bestHours: [10, 17],
   },
@@ -168,7 +154,6 @@ const CATEGORIES = [
     id: "games", label: "Games & arcades", phrase: "Arcade",
     tags: [{ key: "leisure", value: "amusement_arcade" }],
     setting: "indoor", budget: 1, hours: [1, 4], ageRule: "adult",
-    vibe: { chill: 1, active: 2, social: 3, adventurous: 2 },
     who:  { solo: 1, friends: 3, partner: 2, family: 3 },
     bestHours: [14, 22],
   },
@@ -180,7 +165,6 @@ const CATEGORIES = [
       { key: "amenity", value: "nightclub" },
     ],
     setting: "indoor", budget: 2, hours: [1, 5], ageRule: "alcohol",
-    vibe: { chill: 1, active: 1, social: 3, adventurous: 2 },
     who:  { solo: 1, friends: 3, partner: 2, family: 0 },
     bestHours: [19, 2],    // 7 pm until 2 am
   },
@@ -194,20 +178,12 @@ const MIN_AGE = 10;
 const MAX_AGE = 99;
 const DEFAULT_AGE = 24;
 
-/* "value" must match the names used in the category scores above
-   (who: solo, friends...   vibe: chill, active...).                     */
+/* "value" must match the names used in the category scores above.         */
 const WHO_OPTIONS = [
   { value: "solo",    label: "Solo",    icon: "solo" },
   { value: "friends", label: "Friends", icon: "friends" },
   { value: "partner", label: "Partner", icon: "partner" },
   { value: "family",  label: "Family",  icon: "family" },
-];
-
-const VIBE_OPTIONS = [
-  { value: "chill",       label: "Chill",       icon: "chill" },
-  { value: "active",      label: "Active",      icon: "active" },
-  { value: "social",      label: "Social",      icon: "social" },
-  { value: "adventurous", label: "Adventurous", icon: "adventurous" },
 ];
 
 /* Asked one at a time, in this order, after each "Not this" tap.
@@ -226,8 +202,8 @@ const FOLLOW_UPS = [
   {
     id: "distance", question: "How *far* will you go?",
     options: [
-      { value: "walk",     label: "Walkable",   detail: "Under 1 km", icon: "walk", fits: (place) => place.distance < 1000 },
-      { value: "ride",     label: "Short ride", detail: "Under 5 km", icon: "ride", fits: (place) => place.distance < 5000 },
+      { value: "walk",     label: "Walkable",   detail: "Under 1 km", icon: "walk", fits: (place) => place.roadDistance < 1000 },
+      { value: "ride",     label: "Short ride", detail: "Under 5 km", icon: "ride", fits: (place) => place.roadDistance < 5000 },
       { value: "anywhere", label: "Anywhere",   detail: "Distance doesn't matter", icon: "anywhere" },
     ],
   },
@@ -265,14 +241,16 @@ const HEAD_START = 300;            // gap between asking one map server and aski
 const RETRY_PAUSE = 3000;          // pause before re-asking a server that failed
 const SLOW_MESSAGE_AFTER = 7000;   // when to show the "still looking" message
 const SHORTEST_SCAN = 1500;        // keep the ripples on screen at least this long
+const AREA_REACH = 1500;           // only name an area if it is this close to the place (metres)
 const LIST_PAGE = 40;              // rows added to the full list at a time
 const CACHE_DISTANCE = 300;        // reuse the last scan if you moved less than this (metres)
 
 /* Free map servers. All of them are asked, and the first good answer wins.
    That means each of them may receive the location. Delete a line to
-   stop using that server.                                               */
+   stop using that server.
+   There is also https://overpass-api.de/api/interpreter, but its owners ask
+   for your email address to be shown on your site before you use it.    */
 const MAP_SERVERS = [
-  "https://overpass-api.de/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
@@ -286,9 +264,8 @@ const AREA_SEARCH = "https://photon.komoot.io/api/";
 /* ---------- 5. SCORING ----------
    Bigger number = matters more when choosing a place.                   */
 const SCORE_WEIGHTS = {
-  vibe: 2,        // multiplied by the category's vibe score (0 to 3)
   who: 1,         // multiplied by the category's who score (0 to 3)
-  timeOfDay: 2,   // added when the current time is inside bestHours
+  timeOfDay: 1.5, // added when the current time is inside bestHours
   closeness: 2,   // full points next door, fading to zero at the search edge
-  random: 2,      // a little luck, so you don't always get the same answer
+  random: 5,      // luck, so you don't always get the same kind of place
 };

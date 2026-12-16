@@ -892,8 +892,13 @@ function showNotice(id, text) {
   find(id).hidden = text === "";
 }
 
+// Computers are often wrong about where you are, so there we tell Google Maps
+// to start from the spot OneTap used. Phones have GPS, so there Google Maps uses
+// your live position, which it also needs for turn-by-turn directions.
 function directionsLink(place) {
-  return `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}`;
+  const link = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}`;
+  const isPhone = window.matchMedia("(pointer: coarse)").matches; // a finger, not a mouse
+  return isPhone ? link : `${link}&origin=${state.position.lat},${state.position.lon}`;
 }
 
 function describeDistance(metres) {
